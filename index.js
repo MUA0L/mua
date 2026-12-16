@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.7.9 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.8.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -696,13 +696,16 @@ function renderDock() {
     if (!dock) {
         dock = document.createElement('div');
         dock.id = 'physio-loom-dock';
-        const form = document.getElementById('form_sheld');
-        if (form?.parentNode) form.parentNode.insertBefore(dock, form);
-        else document.getElementById('chat')?.after(dock);
+        dock.className = 'pl-float';
+        document.body.appendChild(dock);
     }
     dock.innerHTML = dockCollapsed
-        ? `<button type="button" class="pl-dock-open pl-theme-${settings.theme}" data-pl="dock">人物状态 ▾</button>`
-        : `<div class="pl-dock-wrap"><button type="button" class="pl-dock-hide" data-pl="dock" title="收起状态栏">▴</button>${statusBarHTML()}</div>`;
+        ? `<button type="button" class="pl-float-orb pl-theme-${settings.theme}" data-pl="dock" title="人物状态">态</button>`
+        : `<div class="pl-float-win"><div class="pl-float-bar">
+            <span>人物状态 · 悬浮窗</span>
+            <span><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button>
+            <button type="button" class="pl-mini" data-pl="dock" title="收起">▾</button></span></div>
+            <div class="pl-float-body">${statusBarHTML()}</div></div>`;
 }
 
 // ---------- 编辑档案 ----------
@@ -1161,7 +1164,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.7.9',
+    version: '0.8.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
