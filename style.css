@@ -373,3 +373,6 @@ button:active{transform:scale(.97)}
 .pl-fixed-img{overflow:hidden}
 .pl-fixed-img img{transition:transform .4s}
 .pl-fixed-img:hover img{transform:scale(1.04)}
+.pl-theme-amethyst{--pl-accent:#b388eb}
+.pl-theme-gold{--pl-accent:#e0a458}
+.pl-log{font-size:11px;opacity:.85;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.16)}
