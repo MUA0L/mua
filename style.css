@@ -360,3 +360,16 @@ button:active{transform:scale(.97)}
 .pl-float-bar .pl-mini{flex:none}
 .pl-float{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .pl-float-orb{flex:none;z-index:2}
+/* v1.1.0 大优化 */
+.pl-bar{animation:plFade .35s ease}
+@keyframes plFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.pl-tab{transition:all .2s}
+.pl-tab.on{box-shadow:0 4px 16px rgba(214,77,112,.5)}
+.pl-mini:active,.pl-btn:active,.pl-tab:active{transform:scale(.95)}
+.pl-float-orb{animation:plBreath 2.6s ease-in-out infinite}
+@keyframes plBreath{0%,100%{box-shadow:0 8px 26px rgba(214,77,112,.55)}50%{box-shadow:0 8px 38px rgba(232,106,138,.9)}}
+.pl-chip{transition:all .2s}
+.pl-fill{transition:width .8s cubic-bezier(.22,1,.36,1)}
+.pl-fixed-img{overflow:hidden}
+.pl-fixed-img img{transition:transform .4s}
+.pl-fixed-img:hover img{transform:scale(1.04)}
