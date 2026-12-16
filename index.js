@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.9.1 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.9.2 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -1283,7 +1283,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.9.1',
+    version: '0.9.2',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
