@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.9.6 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.9.7 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -557,6 +557,8 @@ const PREG_IMAGES = ['未孕', '孕中期', '孕晚期·泌乳'];
 const SEMEN_IMAGES = ['少量含精', '中量含精', '大量溢出'];
 const DEVELOP_IMAGES = ['处女膜完整', '破裂流血', '紧小闭合', '被撑开', '张开合不拢', '深张见底'];
 function depthImageIndex(c) {
+    const cm = num(c.nsfw.depth);
+    if (cm > 0) return cm <= 3 ? 1 : cm <= 8 ? 2 : cm <= 12 ? 3 : 4;
     // 优先按角色卡/剧情定的插入阶段，其次才按深度 cm
     const stage = String(c.nsfw.stage || '');
     if (/深顶|入宫|宫内|顶到子宫/.test(stage)) return 4;
@@ -591,7 +593,7 @@ function fixedImagesHTML(c) {
     if (c.type !== 'female') return '';
     const di = depthImageIndex(c);
     const vi = developImageIndex(c);
-    const semen = num(c.nsfw.semenUterus);
+    const semen = Math.max(num(c.nsfw.semenUterus), num(c.nsfw.semenBody));
     const si = semen <= 60 ? 0 : semen <= 140 ? 1 : 2;
     const dev = num(c.nsfw.develop?.['私处']);
     const img = imgConfig();
@@ -611,7 +613,7 @@ function fixedImagesHTML(c) {
         showDevelop ? `<figure class="pl-fixed-img"><img src="${ASSET_IMG[`develop-${vi + 1}.jpg`]}" alt="穴口开发：${DEVELOP_IMAGES[vi]}" loading="lazy">
             <figcaption>穴口开发 · ${DEVELOP_IMAGES[vi]}（开发 ${dev}/5）</figcaption></figure>` : '',
         showSemen ? `<figure class="pl-fixed-img"><img src="${ASSET_IMG[`semen-${si + 1}.jpg`]}" alt="含精：${SEMEN_IMAGES[si]}" loading="lazy">
-            <figcaption>含精 · ${SEMEN_IMAGES[si]}（${esc(c.nsfw.semenUterus)}ml）</figcaption></figure>` : '',
+            <figcaption>含精 · ${SEMEN_IMAGES[si]}（${semen}ml）</figcaption></figure>` : '',
         showPreg ? `<figure class="pl-fixed-img"><img src="${ASSET_IMG[`preg-${pi + 1}.jpg`]}" alt="怀孕状态：${PREG_IMAGES[pi]}" loading="lazy">
             <figcaption>怀孕状态 · ${PREG_IMAGES[pi]}${pregnant ? `（${weeks}周）` : ''}</figcaption></figure>` : '',
     ].filter(Boolean);
@@ -1291,7 +1293,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.9.6',
+    version: '0.9.7',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
