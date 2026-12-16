@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.7.7 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.7.9 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -821,7 +821,6 @@ function renderPanel() {
             <div><button type="button" class="pl-mini ${panelView === 'bar' ? 'on' : ''}" data-pl="view" data-name="bar">状态栏</button>
             <button type="button" class="pl-mini ${panelView === 'edit' ? 'on' : ''}" data-pl="view" data-name="edit">编辑档案</button>
             <button type="button" class="pl-mini" data-pl="close-panel">✕</button></div></div>
-            ${settingsHTML()}
             <div class="pl-modal-body">${panelView === 'bar' ? statusBarHTML() : editorHTML()}</div>
         </div>`;
     renderDock();
@@ -1038,43 +1037,35 @@ function scanCharacters() {
     return found;
 }
 async function scanCharactersSmart() {
-    const found = scanCharacters();
     const cfg = apiConfig();
+    if (!cfg.baseUrl || !cfg.model) throw new Error('先在独立副 API 里填地址和模型，再扫描');
     const ctx = getContext();
-    const recent = (ctx.chat || []).slice(-30)
+    const recent = (ctx.chat || [])
         .map(m => `${m.is_user ? '用户' : (m.name || '角色')}：${String(m.mes || '').replace(/<监测更新>[\s\S]*?<\/监测更新>/g, '').trim()}`)
-        .filter(t => t.length > 3).join('\n\n').slice(-12000);
-    if (!recent) return found;
-    // 本地启发式：对话格式「名字：」与引号前的人名
+        .filter(t => t.length > 3).join('\n\n').slice(-60000);
+    if (!recent) throw new Error('当前聊天没有内容可扫');
+    const resp = await apiFetch(apiEndpoint('chat/completions'), {
+        method: 'POST', headers: apiHeaders(),
+        body: JSON.stringify({
+            model: cfg.model, temperature: 0,
+            messages: [
+                { role: 'system', content: '扫描全部聊天历史楼层，列出里面出现的所有角色名字（成年角色，不要用户本人，不要旁白/系统，不要只被提及一次的路人）。只输出 JSON 数组，如 ["沈念念","沈清晏"]，不要解释。' },
+                { role: 'user', content: recent },
+            ],
+        }),
+    });
+    if (!resp.ok) throw new Error(`副 API HTTP ${resp.status}`);
+    const data = await resp.json();
+    const text = data.choices?.[0]?.message?.content || '';
+    const mm = text.match(/\[[\s\S]*\]/);
+    if (!mm) throw new Error('副 API 没返回角色列表');
     const s = getState();
-    const addLocal = (name) => {
+    const found = [];
+    JSON.parse(mm[0]).forEach(name => {
         name = String(name || '').trim();
-        if (!name || name === '总览' || name.length < 2 || name.length > 8) return;
-        if (/^(用户|系统|旁白|我|你|他|她|它|他们|她们|我们|你们)$/.test(name)) return;
+        if (!name || name === '总览' || name.length > 20) return;
         if (!s.characters[name]) { s.characters[name] = newCharacter(name, 'female'); s.order.push(name); found.push(name); }
-    };
-    for (const m of recent.matchAll(/(?:^|\n)([\u4e00-\u9fa5A-Za-z·]{2,8})[：:]/g)) addLocal(m[1]);
-    // 副 API 提取：从剧情里找出场人物
-    if (cfg.baseUrl && cfg.model) {
-        try {
-            const resp = await apiFetch(apiEndpoint('chat/completions'), {
-                method: 'POST', headers: apiHeaders(),
-                body: JSON.stringify({
-                    model: cfg.model, temperature: 0,
-                    messages: [
-                        { role: 'system', content: '从聊天剧情里提取所有出场人物的名字（成年角色，不要用户本人，不要旁白/系统）。只输出 JSON 数组，如 ["伊丽丝","莉娜"]，不要解释。' },
-                        { role: 'user', content: recent },
-                    ],
-                }),
-            });
-            if (resp.ok) {
-                const data = await resp.json();
-                const text = data.choices?.[0]?.message?.content || '';
-                const mm = text.match(/\[[\s\S]*\]/);
-                if (mm) JSON.parse(mm[0]).forEach(addLocal);
-            }
-        } catch { /* 副 API 不可用时只用本地扫描结果 */ }
-    }
+    });
     if (found.length) { logEvent(`扫描建档：${found.join('、')}`); refresh(); }
     return found;
 }
@@ -1107,6 +1098,7 @@ async function runApiVariableUpdate(instruction = '') {
         '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；内射不等于怀孕，受孕风险按周期与避孕评估，不能直接判定怀孕；只更新成年角色；没有依据的字段不要编。',
         '图片显隐由你负责：用 显图深度/显图开发/显图含精/显图怀孕 = 显示/隐藏/自动 控制状态栏四组图。该出现的时候才出现：正在插入才显深度图、穴口有开发或破处才显开发图、体内含精才显含精图、怀孕才显怀孕图；剧情没到那一步就写隐藏，回到日常就把相关图隐藏。',
         '当前状态：\n' + summarizeState(),
+        '历史楼层要点（改档记录）：\n' + (getState().log || []).slice(-30).join('\n'),
     ].join('\n\n');
     const user = [instruction ? `用户指令：${instruction}` : '', recent ? `最近剧情：\n${recent}` : '（暂无剧情，按用户指令更新）'].filter(Boolean).join('\n\n');
     apiRunning = true;
@@ -1169,7 +1161,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.7.7',
+    version: '0.7.9',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
