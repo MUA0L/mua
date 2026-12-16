@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.9.9 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.0.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -777,7 +777,7 @@ function renderDock() {
         ? `<button type="button" class="pl-float-orb pl-theme-${settings.theme}" data-pl="dock" title="人物状态">态</button>`
         : `<div class="pl-float-win"><div class="pl-float-bar">
             <span>人物状态 · 悬浮窗</span>
-            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button>
+            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button><button type="button" class="pl-mini" data-pl="reset-floor">重置楼层</button>
             <button type="button" class="pl-mini" data-pl="dock" title="收起">▾</button></span></div>
             <div class="pl-float-body">${statusBarHTML()}</div></div>`;
 }
@@ -973,6 +973,18 @@ document.addEventListener('click', async (e) => {
             .catch(e => globalThis.toastr?.error?.(e.message, '刷新状态'));
     }
     else if (act === 'featured') { settings.featured = el.dataset.name; saveSettingsDebounced(); barTab = '总览'; renderPanel(); }
+    else if (act === 'reset-floor') {
+        if (!confirm('重置楼层？将清空当前角色卡的全部监测数据，再重新扫描人物并补全状态。')) return;
+        const st = getState();
+        st.characters = {}; st.order = []; st.log = [];
+        settings.featured = null; barTab = '总览'; activeName = null;
+        saveState(); refresh();
+        globalThis.toastr?.info?.('已清空，正在重新扫描+补全…', '重置楼层');
+        scanCharactersSmart()
+            .then(() => backfillState())
+            .then(r => globalThis.toastr?.success?.(`重置完成：${r.chunks} 段历史，更新 ${r.applied} 项`, '重置楼层'))
+            .catch(e => globalThis.toastr?.error?.(e.message, '重置楼层'));
+    }
     else if (act === 'backfill') {
         globalThis.toastr?.info?.('正在读全部历史楼层补全状态，楼层多会分段跑，稍等…', '补全状态');
         backfillState().then(r => globalThis.toastr?.success?.(`补全完成：${r.chunks} 段历史，共更新 ${r.applied} 项`, '补全状态'))
@@ -1294,7 +1306,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.9.9',
+    version: '1.0.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
