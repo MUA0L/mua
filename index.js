@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.0.4 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.1.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -94,6 +94,8 @@ function getState() {
     return s;
 }
 
+let undoSnapshot = null;
+function snapshotForUndo() { try { undoSnapshot = JSON.stringify(getState()); } catch {} }
 function saveState() {
     const ctx = getContext();
     try { ctx.saveMetadataDebounced?.(); } catch { /* older ST */ }
@@ -681,7 +683,7 @@ function statusBarHTML() {
                 ${f.relation.inner ? `<div style="font-style:italic;font-size:12.5px;margin:10px 0 2px;padding:7px 10px;background:rgba(0,0,0,.28);border-left:2.5px solid #e86a8a;border-radius:0 10px 10px 0">「${esc(f.relation.inner)}」</div>` : ''}
                 <div style="display:flex;align-items:center;gap:12px;margin-top:12px">${f.type === 'female' && settings.nsfw ? desireRing(f.nsfw.desire) : ''}
                 <div style="flex:1;display:grid;gap:9px">${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}</div></div>
-                <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${f.physio.cycleDay}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>
+                <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${Math.max(1,num(f.physio.cycleDay,1))}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>
             </div>`
             + (sorted.length > 1 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${sorted.slice(1).map(n => {
                 const c = s.characters[n];
@@ -783,7 +785,7 @@ function renderDock() {
     dock.innerHTML = `<button type="button" class="pl-float-orb" data-pl="dock" title="${dockCollapsed ? '展开人物状态' : '收起人物状态'}">态</button>`
         + (dockCollapsed ? '' : `<div class="pl-float-win"><div class="pl-float-bar">
             <span>人物状态 · 悬浮窗</span>
-            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button><button type="button" class="pl-mini" data-pl="reset-floor">重置楼层</button></span></div>
+            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button><button type="button" class="pl-mini" data-pl="reset-floor">重置楼层</button><button type="button" class="pl-mini" data-pl="undo">撤销</button></span></div>
             <div class="pl-float-body">${statusBarHTML()}</div></div>`);
 }
 
@@ -978,7 +980,14 @@ document.addEventListener('click', async (e) => {
             .catch(e => globalThis.toastr?.error?.(e.message, '刷新状态'));
     }
     else if (act === 'featured') { settings.featured = el.dataset.name; saveSettingsDebounced(); barTab = '总览'; renderPanel(); }
-    else if (act === 'reset-floor') {
+    else if (act === 'undo') {
+        if (!undoSnapshot) { globalThis.toastr?.info?.('没有可撤销的操作', '撤销'); return; }
+        const st = getState(); const snap = JSON.parse(undoSnapshot);
+        st.characters = snap.characters; st.order = snap.order; st.log = snap.log;
+        undoSnapshot = null; saveState(); refresh();
+        globalThis.toastr?.success?.('已撤销上一步', '撤销');
+    }
+    else if (act === 'reset-floor') { snapshotForUndo();
         if (!confirm('重置楼层？将清空当前角色卡的全部监测数据，再重新扫描人物并补全状态。')) return;
         const st = getState();
         st.characters = {}; st.order = []; st.log = [];
@@ -1311,7 +1320,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.0.4',
+    version: '1.1.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
