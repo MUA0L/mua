@@ -180,3 +180,5 @@
 .pl-float-bar .pl-mini { background: rgba(255,255,255,.18); color: #fff; border-color: rgba(255,255,255,.4); }
 .pl-float-body { max-height: 52vh; overflow-y: auto; }
 .pl-float-body .pl-bar { border-radius: 0; border: none; box-shadow: none; }
+.pl-float-bar { cursor: grab; touch-action: none; user-select: none; }
+.pl-float-orb { touch-action: none; user-select: none; }
