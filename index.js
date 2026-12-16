@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.3.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.4.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -699,7 +699,7 @@ function statusBarHTML() {
         const f = s.characters[sorted[0]];
         const fpreg = f.type === 'female' && f.pregnancy.status !== '未孕';
         body = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:11px">${brick(names.length, '追踪人数')}${brick(pregnant, '怀孕')}${brick(totalCounts('内射'), '内射合计')}${brick(totalCounts('多人'), '多人场次')}</div>`
-            + `<div data-pl="tab" data-name="${esc(sorted[0])}" style="background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.38);border-radius:20px;padding:13px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5);margin-bottom:9px;cursor:pointer;color:#f7ecef">
+            + `<div data-pl="tab" data-name="${esc(sorted[0])}" style="background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.07));border:1px solid ${fpreg ? 'rgba(246,193,119,.85)' : 'rgba(255,255,255,.38)'};${fpreg ? 'box-shadow:0 0 22px rgba(246,193,119,.35),inset 0 1px 0 rgba(255,255,255,.5);' : 'box-shadow:inset 0 1px 0 rgba(255,255,255,.5);'}border-radius:20px;padding:13px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5);margin-bottom:9px;cursor:pointer;color:#f7ecef">
                 <div style="display:flex;align-items:center;gap:11px">${ava(sorted[0], 44)}
                 <span style="flex:1;min-width:0"><span style="font-size:15px;font-weight:700">${esc(sorted[0])}</span> <span style="font-size:10px;background:rgba(232,106,138,.4);border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:1px 8px">${fpreg ? esc(pregnancyStage(f)) + ' ' + f.pregnancy.weeks + '周' : esc(f.physio?.cyclePhase || '')}</span><br><span style="font-size:11px;opacity:.82">${esc(f.relation.mood || '')} · ${esc(f.relation.stage || '')}</span></span>
                 <span style="text-align:right"><span style="font-size:21px;font-weight:700">${Math.round(num(f.relation.affection))}</span><br><span style="font-size:10px;opacity:.75">好感</span></span></div>
@@ -1343,7 +1343,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.3.0',
+    version: '1.4.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
