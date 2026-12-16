@@ -376,3 +376,52 @@ button:active{transform:scale(.97)}
 .pl-theme-amethyst{--pl-accent:#b388eb}
 .pl-theme-gold{--pl-accent:#e0a458}
 .pl-log{font-size:11px;opacity:.85;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.16)}
+/* 紧凑模式 */
+.pl-compact .pl-bar{padding:8px 11px 10px!important}
+.pl-compact .pl-meters{gap:6px 12px;margin:6px 0}
+.pl-compact .pl-chips{margin:5px 0}
+/* 事件时间线 */
+.pl-timeline{border-left:2px solid rgba(232,106,138,.5);margin:8px 0 8px 6px;padding-left:14px}
+.pl-timeline div{position:relative;padding:4px 0;font-size:11.5px}
+.pl-timeline div::before{content:'';position:absolute;left:-19.5px;top:9px;width:8px;height:8px;border-radius:50%;background:#e86a8a;border:2px solid rgba(255,255,255,.8)}
+/* 数值飘字 */
+.pl-float-num{position:absolute;font-weight:700;animation:plFloatUp 1.4s ease forwards;pointer-events:none}
+@keyframes plFloatUp{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-26px)}}
+.pl-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff7d9c;margin-left:5px;box-shadow:0 0 8px #ff7d9c;vertical-align:middle}
+/* UI美化续：玻璃高光/圆角/阴影/字体 */
+.pl-bar,.pl-modal,.pl-float-win{backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+.pl-head .pl-title{letter-spacing:.06em}
+.pl-chip{background:rgba(255,255,255,.13)!important;border:1px solid rgba(255,255,255,.3)!important;border-radius:99px!important;padding:2.5px 10px!important;font-size:11px}
+.pl-chip b{opacity:.72;font-weight:400;margin-right:3px}
+.pl-track{background:rgba(0,0,0,.32)!important;border-radius:99px;overflow:hidden}
+.pl-fill{background:linear-gradient(90deg,#e86a8a,#f2a0b5)!important;border-radius:99px;box-shadow:0 0 10px rgba(232,106,138,.65)}
+.pl-tab{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.26)!important;border-radius:99px!important;padding:5px 13px!important}
+.pl-tab.on{background:linear-gradient(135deg,#d64d70,#a82e4a)!important;color:#fff!important}
+.pl-mini{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.3)!important;border-radius:99px!important;padding:4.5px 11px!important;font-size:11px}
+.pl-mini-main{background:linear-gradient(135deg,#d64d70,#a82e4a)!important;color:#fff!important}
+.pl-fold{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.26);border-radius:15px}
+.pl-fixed-img{border-radius:17px;border:1px solid rgba(255,255,255,.38);box-shadow:0 10px 28px rgba(0,0,0,.38)}
+.pl-fixed-img figcaption{font-size:10px!important;padding:16px 8px 6px!important;background:linear-gradient(transparent,rgba(0,0,0,.68))!important}
+/* 个人页/详情美化 */
+.pl-ring{width:62px;height:62px;flex:none;filter:drop-shadow(0 0 10px rgba(232,106,138,.55))}
+.pl-cycle-track{display:flex;gap:3px}
+.pl-cycle-labels{display:flex;justify-content:space-between;font-size:9.5px;opacity:.72;margin-top:3px}
+.pl-radar{width:150px;filter:drop-shadow(0 0 12px rgba(214,77,112,.4))}
+.pl-viz-box{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 24px rgba(0,0,0,.3)}
+.pl-inner{line-height:1.65}
+/* 编辑页美化 */
+.pl-ed summary{list-style:none}
+.pl-ed summary::-webkit-details-marker{display:none}
+.pl-f input:focus,.pl-f select:focus,.pl-row input:focus{border-color:#e86a8a!important;box-shadow:0 0 0 3px rgba(232,106,138,.28)}
+.pl-float-win{border-radius:24px!important;box-shadow:0 22px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.45)}
+.pl-float-bar{border-bottom:1px solid rgba(255,255,255,.2)}
+/* 滚动条/选区/响应式 */
+.pl-float-body{scrollbar-width:none}
+.pl-float-body::-webkit-scrollbar{display:none}
+.pl-bar ::selection{background:rgba(232,106,138,.45)}
+@media (max-width:480px){.pl-fields{grid-template-columns:1fr 1fr}.pl-viz{grid-template-columns:1fr 1fr}}
+/* 标题呼吸点 */
+.pl-float-bar>span:first-child::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#8fe3a8;margin-right:7px;box-shadow:0 0 9px #8fe3a8;animation:plBreath 2.6s ease-in-out infinite;vertical-align:middle}
+/* 最终美化：卡片层次 */
+.pl-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 30px rgba(0,0,0,.32)}
+.pl-empty{text-align:center;opacity:.75;padding:18px 10px;font-size:12px}
