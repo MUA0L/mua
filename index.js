@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.7.4 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.7.5 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -987,10 +987,17 @@ function apiHeaders() {
     if (key) h.Authorization = `Bearer ${key}`;
     return h;
 }
+function apiFetch(url, options) {
+    const inTT = globalThis.__TAURI_RUNNING__ === true || !!globalThis.__TAURITAVERN__;
+    if (inTT && /^https?:\/\//.test(url) && !url.includes('/proxy/http')) {
+        url = `${location.origin}/proxy/${url}`;
+    }
+    return fetch(url, options);
+}
 async function fetchModels() {
     const url = apiEndpoint('models');
     if (!url) throw new Error('先填 API 地址');
-    const resp = await fetch(url, { headers: apiHeaders() });
+    const resp = await apiFetch(url, { headers: apiHeaders() });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
     const list = (data.data || data.models || []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);
@@ -1023,7 +1030,7 @@ async function testApiConnection() {
     const cfg = apiConfig();
     const url = apiEndpoint('models');
     if (!url) throw new Error('先填 API 地址');
-    const resp = await fetch(url, { method: 'GET', headers: apiHeaders() });
+    const resp = await apiFetch(url, { method: 'GET', headers: apiHeaders() });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
     const models = Array.isArray(data?.data) ? data.data.map(m => m.id).filter(Boolean) : [];
@@ -1052,7 +1059,7 @@ async function runApiVariableUpdate(instruction = '') {
     const user = [instruction ? `用户指令：${instruction}` : '', recent ? `最近剧情：\n${recent}` : '（暂无剧情，按用户指令更新）'].filter(Boolean).join('\n\n');
     apiRunning = true;
     try {
-        const resp = await fetch(url, {
+        const resp = await apiFetch(url, {
             method: 'POST',
             headers: apiHeaders(),
             body: JSON.stringify({
@@ -1110,7 +1117,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.7.4',
+    version: '0.7.5',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
