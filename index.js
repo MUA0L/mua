@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.7.5 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.7.6 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -862,9 +862,11 @@ document.addEventListener('click', async (e) => {
         logEvent(`删除档案：${activeName}`); activeName = null; barTab = '总览'; refresh();
     }
     else if (act === 'scan-chars') {
-        const found = scanCharacters();
-        globalThis.toastr?.[found.length ? 'success' : 'info']?.(
-            found.length ? `扫描建档：${found.join('、')}` : '没扫到新人物（已建档的不重复）', '人物扫描');
+        globalThis.toastr?.info?.('正在扫描聊天里出现的人物…', '人物扫描');
+        scanCharactersSmart().then(found => {
+            globalThis.toastr?.[found.length ? 'success' : 'info']?.(
+                found.length ? `扫描建档：${found.join('、')}` : '没扫到新人物（已建档的不重复）', '人物扫描');
+        }).catch(e => globalThis.toastr?.error?.(e.message, '人物扫描'));
     }
     else if (act === 'api-models') {
         const status = document.getElementById('pl-api-status');
@@ -1026,6 +1028,47 @@ function scanCharacters() {
     if (found.length) { logEvent(`扫描建档：${found.join('、')}`); refresh(); }
     return found;
 }
+async function scanCharactersSmart() {
+    const found = scanCharacters();
+    const cfg = apiConfig();
+    const ctx = getContext();
+    const recent = (ctx.chat || []).slice(-30)
+        .map(m => `${m.is_user ? '用户' : (m.name || '角色')}：${String(m.mes || '').replace(/<监测更新>[\s\S]*?<\/监测更新>/g, '').trim()}`)
+        .filter(t => t.length > 3).join('\n\n').slice(-12000);
+    if (!recent) return found;
+    // 本地启发式：对话格式「名字：」与引号前的人名
+    const s = getState();
+    const addLocal = (name) => {
+        name = String(name || '').trim();
+        if (!name || name === '总览' || name.length < 2 || name.length > 8) return;
+        if (/^(用户|系统|旁白|我|你|他|她|它|他们|她们|我们|你们)$/.test(name)) return;
+        if (!s.characters[name]) { s.characters[name] = newCharacter(name, 'female'); s.order.push(name); found.push(name); }
+    };
+    for (const m of recent.matchAll(/(?:^|\n)([\u4e00-\u9fa5A-Za-z·]{2,8})[：:]/g)) addLocal(m[1]);
+    // 副 API 提取：从剧情里找出场人物
+    if (cfg.baseUrl && cfg.model) {
+        try {
+            const resp = await apiFetch(apiEndpoint('chat/completions'), {
+                method: 'POST', headers: apiHeaders(),
+                body: JSON.stringify({
+                    model: cfg.model, temperature: 0,
+                    messages: [
+                        { role: 'system', content: '从聊天剧情里提取所有出场人物的名字（成年角色，不要用户本人，不要旁白/系统）。只输出 JSON 数组，如 ["伊丽丝","莉娜"]，不要解释。' },
+                        { role: 'user', content: recent },
+                    ],
+                }),
+            });
+            if (resp.ok) {
+                const data = await resp.json();
+                const text = data.choices?.[0]?.message?.content || '';
+                const mm = text.match(/\[[\s\S]*\]/);
+                if (mm) JSON.parse(mm[0]).forEach(addLocal);
+            }
+        } catch { /* 副 API 不可用时只用本地扫描结果 */ }
+    }
+    if (found.length) { logEvent(`扫描建档：${found.join('、')}`); refresh(); }
+    return found;
+}
 async function testApiConnection() {
     const cfg = apiConfig();
     const url = apiEndpoint('models');
@@ -1117,7 +1160,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.7.5',
+    version: '0.7.6',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
