@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.8.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.8.1 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -703,7 +703,7 @@ function renderDock() {
         ? `<button type="button" class="pl-float-orb pl-theme-${settings.theme}" data-pl="dock" title="人物状态">态</button>`
         : `<div class="pl-float-win"><div class="pl-float-bar">
             <span>人物状态 · 悬浮窗</span>
-            <span><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button>
+            <span><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button>
             <button type="button" class="pl-mini" data-pl="dock" title="收起">▾</button></span></div>
             <div class="pl-float-body">${statusBarHTML()}</div></div>`;
 }
@@ -733,6 +733,7 @@ function editorHTML() {
             <select id="pl-new-type"><option value="female">女方</option><option value="male">男方</option></select>
             <button type="button" class="pl-btn" data-pl="add-char">添加角色</button>
             <button type="button" class="pl-btn" data-pl="scan-chars">扫描人物</button>
+            <button type="button" class="pl-btn" data-pl="backfill">补全状态</button>
             <button type="button" class="pl-btn" data-pl="advance-day">推进一天</button>
             <button type="button" class="pl-btn" data-pl="export">导出JSON</button>
             <button type="button" class="pl-btn" data-pl="import">导入JSON</button>
@@ -890,6 +891,11 @@ document.addEventListener('click', async (e) => {
             const msg = `已拉取 ${models.length} 个模型，点模型框可下拉选择`;
             lastSubApiMsg = msg; globalThis.toastr?.success?.(msg, '独立副 API');
         }).catch(e => { setStatus(`拉取失败：${e.message}`); globalThis.toastr?.error?.(e.message, '独立副 API'); });
+    }
+    else if (act === 'backfill') {
+        globalThis.toastr?.info?.('正在读全部历史楼层补全状态，楼层多会分段跑，稍等…', '补全状态');
+        backfillState().then(r => globalThis.toastr?.success?.(`补全完成：${r.chunks} 段历史，共更新 ${r.applied} 项`, '补全状态'))
+            .catch(e => globalThis.toastr?.error?.(e.message, '补全状态'));
     }
     else if (act === 'advance-day') advanceDay();
     else if (act === 'roll') { const c = s.characters[activeName]; if (c) pregnancyRoll(c); }
@@ -1083,6 +1089,49 @@ async function testApiConnection() {
     return { models, hasModel: !cfg.model || models.includes(cfg.model) };
 }
 let apiRunning = false;
+async function backfillState() {
+    const cfg = apiConfig();
+    if (!cfg.baseUrl || !cfg.model) throw new Error('先在独立副 API 里填地址和模型');
+    if (apiRunning) throw new Error('副 API 正在运行');
+    const ctx = getContext();
+    const floors = (ctx.chat || []).map((m, i) =>
+        `【第${i + 1}楼】${m.is_user ? '用户' : (m.name || '角色')}：${String(m.mes || '').replace(/<监测更新>[\s\S]*?<\/监测更新>/g, '').trim()}`)
+        .filter(t => t.length > 8);
+    if (!floors.length) throw new Error('当前聊天没有历史楼层');
+    const chunks = [];
+    let cur = '';
+    for (const f of floors) {
+        if (cur.length + f.length > 40000 && cur) { chunks.push(cur); cur = ''; }
+        cur += f + '\n\n';
+    }
+    if (cur) chunks.push(cur);
+    apiRunning = true;
+    let applied = 0;
+    try {
+        for (let i = 0; i < chunks.length; i++) {
+            const system = [
+                '你是变量监测员。用户已经玩了很多楼，现在要根据历史楼层把角色当前状态补全。',
+                `这是全部历史的第 ${i + 1}/${chunks.length} 段。结合当前状态与本段剧情，推断截至本段结束时每个角色的累计状态。`,
+                '只输出一个 <监测更新> 块，不要解释。格式：\n<监测更新>\n[监测人物.姓名]\n好感 = 90\n</监测更新>',
+                '要补全：关系阶段/好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/受孕风险/避孕/怀孕状态/孕周/欲望/敏感/湿润/意愿/体内含精量ml/子宫含精量ml/插入阶段/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人/私处开发/胸部开发/嘴部开发/后庭开发/子宫开发。',
+                '计数和开发写累计总量（直接赋值，不要用 +）。好感等按剧情亲密程度给合理值。怀孕须有征兆或检测依据，不因内射自动判定。只写成年角色。没有依据的字段不要编。',
+                '当前状态：\n' + summarizeState(),
+            ].join('\n\n');
+            const resp = await apiFetch(apiEndpoint('chat/completions'), {
+                method: 'POST', headers: apiHeaders(),
+                body: JSON.stringify({ model: cfg.model, temperature: 0.2,
+                    messages: [{ role: 'system', content: system }, { role: 'user', content: chunks[i] }] }),
+            });
+            if (!resp.ok) throw new Error(`第 ${i + 1} 段 HTTP ${resp.status}`);
+            const data = await resp.json();
+            applied += applyUpdateBlock(data?.choices?.[0]?.message?.content || '');
+            globalThis.toastr?.info?.(`补全进度 ${i + 1}/${chunks.length} 段`, '补全状态');
+        }
+    } finally { apiRunning = false; }
+    logEvent(`历史补全状态 ${applied} 项（${chunks.length} 段）`);
+    saveState(); renderPanel();
+    return { chunks: chunks.length, applied };
+}
 async function runApiVariableUpdate(instruction = '') {
     const cfg = apiConfig();
     if (apiRunning) throw new Error('副 API 正在运行');
@@ -1164,7 +1213,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.8.0',
+    version: '0.8.1',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
