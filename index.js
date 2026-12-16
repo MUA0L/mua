@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.4.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.5.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -10,7 +10,7 @@ const MODULE = 'physio_loom';
 const META_KEY = 'physio_loom';
 const PROMPT_KEY = 'physio_loom_inject';
 
-const defaultSettings = { enabled: true, nsfw: true, inject: true, stripBlock: true, injectDepth: 1, showDock: true, theme: 'porcelain' };
+const defaultSettings = { enabled: true, nsfw: true, inject: true, stripBlock: true, injectDepth: 1, showDock: true, theme: 'porcelain', compact: false };
 let settings = Object.assign({}, defaultSettings, extension_settings[MODULE] || {});
 extension_settings[MODULE] = settings;
 
@@ -108,6 +108,14 @@ function recordTrend() {
         st.trend.push({ t: Date.now(), v: snap });
         st.trend = st.trend.slice(-40);
     }
+}
+function affDelta(name) {
+    const st = getState();
+    const pts = (st.trend || []).map(x => x.v?.[name]).filter(v => typeof v === 'number');
+    if (pts.length < 2) return '';
+    const d = pts[pts.length - 1] - pts[pts.length - 2];
+    if (!d) return '';
+    return `<span style="font-size:11px;color:${d > 0 ? '#8fe3a8' : '#ff9db1'}"> ${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>`;
 }
 function trendSVG(name) {
     const st = getState();
@@ -673,7 +681,21 @@ function radarSVG(c) {
     const labels = keys.map((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return `<text x="${60 + 54 * Math.cos(a)}" y="${60 + 54 * Math.sin(a)}" text-anchor="middle" fill="currentColor" font-size="9">${k} ${vals[i]}</text>`; }).join('');
     return `<svg viewBox="0 0 120 120" class="pl-radar"><polygon points="${outer}" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.3)"/><polygon points="${inner}" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.2)"/><polygon points="${poly}" fill="rgba(214,77,112,.38)" stroke="#e86a8a" stroke-width="2"/>${labels}</svg>`;
 }
-function statusBarHTML() {
+function sanitizeState() {
+    const st = getState();
+    st.order.forEach(n => {
+        const c = st.characters[n]; if (!c) return;
+        if (c.type === 'female') {
+            c.physio.cycleDay = Math.max(1, num(c.physio.cycleDay, 1));
+            c.physio.risk = clamp(num(c.physio.risk), 0, 100);
+            c.nsfw.semenBody = Math.max(0, num(c.nsfw.semenBody));
+            c.nsfw.semenUterus = Math.max(0, num(c.nsfw.semenUterus));
+            if (c.pregnancy.status === '未孕') { c.pregnancy.weeks = 0; }
+        }
+        c.relation.affection = clamp(num(c.relation.affection), -100, 100);
+    });
+}
+function statusBarHTML() { sanitizeState();
     const s = getState();
     const names = s.order.filter(n => s.characters[n]);
     if (!names.length) {
@@ -699,10 +721,10 @@ function statusBarHTML() {
         const f = s.characters[sorted[0]];
         const fpreg = f.type === 'female' && f.pregnancy.status !== '未孕';
         body = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:11px">${brick(names.length, '追踪人数')}${brick(pregnant, '怀孕')}${brick(totalCounts('内射'), '内射合计')}${brick(totalCounts('多人'), '多人场次')}</div>`
-            + `<div data-pl="tab" data-name="${esc(sorted[0])}" style="background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.07));border:1px solid ${fpreg ? 'rgba(246,193,119,.85)' : 'rgba(255,255,255,.38)'};${fpreg ? 'box-shadow:0 0 22px rgba(246,193,119,.35),inset 0 1px 0 rgba(255,255,255,.5);' : 'box-shadow:inset 0 1px 0 rgba(255,255,255,.5);'}border-radius:20px;padding:13px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5);margin-bottom:9px;cursor:pointer;color:#f7ecef">
+            + `<div data-pl="tab" data-name="${esc(sorted[0])}" ondblclick="window.PhysioLoom&&PhysioLoom.openPanel&&PhysioLoom.openPanel('edit')" title="双击进编辑" style="background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.07));border:1px solid ${fpreg ? 'rgba(246,193,119,.85)' : 'rgba(255,255,255,.38)'};${fpreg ? 'box-shadow:0 0 22px rgba(246,193,119,.35),inset 0 1px 0 rgba(255,255,255,.5);' : 'box-shadow:inset 0 1px 0 rgba(255,255,255,.5);'}border-radius:20px;padding:13px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5);margin-bottom:9px;cursor:pointer;color:#f7ecef">
                 <div style="display:flex;align-items:center;gap:11px">${ava(sorted[0], 44)}
                 <span style="flex:1;min-width:0"><span style="font-size:15px;font-weight:700">${esc(sorted[0])}</span> <span style="font-size:10px;background:rgba(232,106,138,.4);border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:1px 8px">${fpreg ? esc(pregnancyStage(f)) + ' ' + f.pregnancy.weeks + '周' : esc(f.physio?.cyclePhase || '')}</span><br><span style="font-size:11px;opacity:.82">${esc(f.relation.mood || '')} · ${esc(f.relation.stage || '')}</span></span>
-                <span style="text-align:right"><span style="font-size:21px;font-weight:700">${Math.round(num(f.relation.affection))}</span><br><span style="font-size:10px;opacity:.75">好感</span></span></div>
+                <span style="text-align:right"><span style="font-size:21px;font-weight:700">${Math.round(num(f.relation.affection))}${affDelta(sorted[0])}</span><br><span style="font-size:10px;opacity:.75">好感</span></span></div>
                 ${f.relation.inner ? `<div style="font-style:italic;font-size:12.5px;margin:10px 0 2px;padding:7px 10px;background:rgba(0,0,0,.28);border-left:2.5px solid #e86a8a;border-radius:0 10px 10px 0">「${esc(f.relation.inner)}」</div>` : ''}
                 <div style="display:flex;align-items:center;gap:12px;margin-top:12px">${f.type === 'female' && settings.nsfw ? desireRing(f.nsfw.desire) : ''}
                 <div style="flex:1;display:grid;gap:9px">${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}</div></div>
@@ -710,7 +732,7 @@ function statusBarHTML() {
             </div>`
             + (sorted.length > 1 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${sorted.slice(1).map(n => {
                 const c = s.characters[n];
-                return `<div data-pl="featured" data-name="${esc(n)}" style="background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.3);border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:9px;cursor:pointer;color:#f7ecef">${ava(n, 34)}<span style="flex:1;min-width:0;font-size:13px;font-weight:700">${esc(n)}<br><span style="font-size:10px;opacity:.75;font-weight:400">${esc(c.relation.mood || c.relation.stage || '')}</span></span><span style="font-weight:700">${Math.round(num(c.relation.affection))}</span></div>`;
+                return `<div data-pl="featured" data-name="${esc(n)}" style="background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.3);border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:9px;cursor:pointer;color:#f7ecef">${ava(n, 34)}<span style="flex:1;min-width:0;font-size:13px;font-weight:700">${esc(n)}${c.type === 'female' && (c.pregnancy.status !== '未孕' || /排卵|可孕/.test(c.physio.cyclePhase || '')) ? '<i class="pl-dot"></i>' : ''}<br><span style="font-size:10px;opacity:.75;font-weight:400">${esc(c.relation.mood || c.relation.stage || '')}</span></span><span style="font-weight:700">${Math.round(num(c.relation.affection))}</span></div>`;
             }).join('')}</div>` : '');
     } else {
         const c = s.characters[barTab];
@@ -1343,7 +1365,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.4.0',
+    version: '1.5.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
