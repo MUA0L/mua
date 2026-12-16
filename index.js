@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.0.2 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.0.3 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -279,6 +279,7 @@ function buildInjection() {
     return [
         '<人物生理与孕程监测>',
         '以下是当前追踪状态，正文须与之一致，不得无故改动数值；变化须有剧情依据，单次数值变化一般不超过5。怀孕须有征兆并经检测确认，不因内射自动判定。仅适用于成年角色。',
+        '怀孕后宫颈黏液栓堵住宫口，精液射不进子宫：怀孕角色内射只增加体内含精量，子宫含精量保持不变，插入阶段不得写宫内射精。',
         '受孕判断由你负责：每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
         ...lines,
         '每楼正文结束后，另起一段输出隐藏更新块（只写本楼发生变化的字段，没有变化可省略整个块）：',
@@ -1304,7 +1305,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.0.2',
+    version: '1.0.3',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
