@@ -293,3 +293,21 @@
 .pl-expand{width:100%;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.36);border-radius:99px;padding:8px 0;font-size:12px;color:inherit;cursor:pointer;margin-top:10px}
 button:active{transform:scale(.97)}
 .pl-float-body{scrollbar-width:none}.pl-float-body::-webkit-scrollbar{display:none}
+/* 实机修复：强制深色玻璃+紧凑标题栏 */
+.pl-bar,.pl-modal,.pl-float-win{color:#f7ecef!important}
+.pl-theme-porcelain.pl-bar,.pl-theme-porcelain.pl-modal{
+ background:linear-gradient(155deg,rgba(70,40,55,.72),rgba(45,28,42,.66) 45%,rgba(120,45,70,.55))!important;color:#f7ecef!important}
+.pl-head{display:flex!important;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap!important}
+.pl-title{font-size:15px!important;letter-spacing:3px!important;white-space:nowrap;font-weight:700}
+.pl-head-r{display:flex;gap:5px;align-items:center;flex:none}
+.pl-mini{padding:4px 10px!important;font-size:11px!important;border-radius:99px!important;white-space:nowrap;line-height:1.4}
+.pl-modal-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap}
+.pl-modal-head .pl-title{font-size:14px!important;letter-spacing:2px!important}
+.pl-card-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pl-card-head span{font-size:11px;opacity:.8;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-meters{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.pl-chip{font-size:11px!important;padding:3px 10px!important}
+.pl-tab{font-size:12px!important;padding:5px 2px!important;white-space:nowrap}
+.pl-ava{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;
+ background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.85),rgba(214,77,112,.8) 62%,rgba(168,46,74,.9));
+ color:#fff;font-size:11px;font-weight:700;margin-right:4px;vertical-align:-5px}
