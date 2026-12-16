@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.0.1 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.0.2 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -478,7 +478,7 @@ function uterusSVG(c) {
     const fetus = pregWeeks > 0 ? `<circle cx="${cx}" cy="${topY + 42}" r="${Math.min(20, 4 + pregWeeks * 0.45)}" fill="#f6cdd6"/><text x="${cx}" y="${topY + 46}" text-anchor="middle" font-size="9" fill="#7a2c46">${pregWeeks}周</text>` : '';
     return `<div class="pl-viz-box">
     <div class="pl-viz-t">子宫图 · ${esc(n.position)} · 开宫 ${esc(n.openIndex)}${pouring ? ' · 宫内注入中' : locked ? ' · 宫环锁合' : dripping ? ' · 缓溢留精' : ''}</div>
-    <svg viewBox="0 0 220 196" class="pl-viz-svg" role="img" aria-label="子宫含精液面图">
+    <svg viewBox="0 0 220 196" class="pl-viz-svg" role="img" aria-label="子宫含精液面图"><ellipse cx="110" cy="92" rx="88" ry="80" fill="rgba(232,106,138,.14)"/>
       <defs>
         <clipPath id="pl-womb-${uid}"><path d="${bodyPath}"/></clipPath>
         <linearGradient id="pl-liq-${uid}" x1="0" y1="0" x2="0" y2="1">
@@ -1304,7 +1304,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.0.1',
+    version: '1.0.2',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
