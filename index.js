@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.7.6 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.7.7 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -64,11 +64,20 @@ function defaultState() {
     return { version: 1, world: { time: '', place: '', stage: '' }, order: [], characters: {}, log: [] };
 }
 
+function characterKey(ctx) {
+    const ch = ctx.characters?.[ctx.characterId] || {};
+    return String(ch.avatar || ctx.name2 || 'default');
+}
 function getState() {
     const ctx = getContext();
     const meta = ctx.chatMetadata || ctx.chat_metadata || {};
-    if (!meta[META_KEY] || typeof meta[META_KEY] !== 'object' || Array.isArray(meta[META_KEY])) meta[META_KEY] = defaultState();
-    const s = meta[META_KEY];
+    // 按角色卡隔离：每张卡一份档案，互不互通
+    if (!meta[META_KEY] || typeof meta[META_KEY] !== 'object' || Array.isArray(meta[META_KEY])) meta[META_KEY] = {};
+    const store = meta[META_KEY];
+    const key = characterKey(ctx);
+    if (store.characters && !store[key]) { store[key] = { version: store.version, world: store.world, order: store.order, characters: store.characters, log: store.log }; delete store.characters; delete store.order; delete store.world; delete store.log; delete store.version; }
+    if (!store[key] || typeof store[key] !== 'object' || Array.isArray(store[key])) store[key] = defaultState();
+    const s = store[key];
     if (!s.characters || typeof s.characters !== 'object' || Array.isArray(s.characters)) s.characters = {};
     for (const [name, c] of Object.entries(s.characters)) {
         if (!c || typeof c !== 'object' || Array.isArray(c)) { delete s.characters[name]; continue; }
@@ -946,7 +955,7 @@ document.addEventListener('change', (e) => {
                 const data = JSON.parse(text);
                 if (!data || typeof data !== 'object' || Array.isArray(data) || !data.characters || typeof data.characters !== 'object' || Array.isArray(data.characters)) throw new Error('bad format');
                 const ctx = getContext();
-                (ctx.chatMetadata || ctx.chat_metadata)[META_KEY] = data;
+                const _meta = ctx.chatMetadata || ctx.chat_metadata; if (!_meta[META_KEY] || typeof _meta[META_KEY] !== 'object') _meta[META_KEY] = {}; _meta[META_KEY][characterKey(ctx)] = data;
                 logEvent('导入档案JSON'); activeName = null; barTab = '总览'; refresh();
                 globalThis.toastr?.success?.('档案导入成功', '孕程监测');
             } catch { globalThis.toastr?.error?.('JSON解析失败', '孕程监测'); }
@@ -1160,7 +1169,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.7.6',
+    version: '0.7.7',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
