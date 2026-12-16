@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.9.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.9.1 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -619,6 +619,25 @@ function fixedImagesHTML(c) {
     return `<div class="pl-fixed-imgs" style="grid-template-columns:repeat(${figs.length},1fr)">${figs.join('')}</div>`;
 }
 
+
+function desireRing(v) {
+    const c = 169.6, pct = Math.max(0, Math.min(100, num(v)));
+    return `<svg viewBox="0 0 64 64" class="pl-ring"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="#e86a8a" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}" transform="rotate(-90 32 32)"/><text x="32" y="30" text-anchor="middle" fill="currentColor" font-size="14" font-weight="700">${Math.round(pct)}</text><text x="32" y="43" text-anchor="middle" fill="currentColor" opacity=".7" font-size="8">欲望</text></svg>`;
+}
+function cycleBar(c) {
+    const day = Math.max(1, num(c.physio.cycleDay, 1)), len = Math.max(20, num(c.physio.cycleLength, 28));
+    const seg = (flex, color, glow) => `<span style="flex:${flex};height:7px;border-radius:99px;background:${color};${glow ? 'box-shadow:0 0 10px #fff' : ''}"></span>`;
+    return `<div class="pl-cycle"><div class="pl-cycle-head"><span>周期 · 第${day}/${len}天</span><span>${esc(fertileHint(c))}</span></div>
+    <div class="pl-cycle-track">${seg(5, 'rgba(214,77,112,.85)')}${seg(7, 'rgba(246,193,119,.9)')}${seg(2, '#fff', day >= 13 && day <= 15)}${seg(Math.max(1, len - 14), 'rgba(255,255,255,.22)')}</div>
+    <div class="pl-cycle-labels"><span>经期</span><span>卵泡</span><span>排卵</span><span>黄体</span></div></div>`;
+}
+function radarSVG(c) {
+    const keys = DEVELOP_KEYS, vals = keys.map(k => Math.max(0, Math.min(5, num(c.nsfw.develop?.[k]))));
+    const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5, r = 8 + v / 5 * 38; return `${60 + r * Math.cos(a)},${60 + r * Math.sin(a)}`; };
+    const outer = keys.map((k, i) => pt(i, 5)).join(' '), inner = keys.map((k, i) => pt(i, 2.5)).join(' '), poly = vals.map((v, i) => pt(i, v)).join(' ');
+    const labels = keys.map((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return `<text x="${60 + 54 * Math.cos(a)}" y="${60 + 54 * Math.sin(a)}" text-anchor="middle" fill="currentColor" font-size="9">${k} ${vals[i]}</text>`; }).join('');
+    return `<svg viewBox="0 0 120 120" class="pl-radar"><polygon points="${outer}" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.3)"/><polygon points="${inner}" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.2)"/><polygon points="${poly}" fill="rgba(214,77,112,.38)" stroke="#e86a8a" stroke-width="2"/>${labels}</svg>`;
+}
 function statusBarHTML() {
     const s = getState();
     const names = s.order.filter(n => s.characters[n]);
@@ -656,6 +675,7 @@ function statusBarHTML() {
         body = `<div class="pl-chips">${chip('心情', r.mood)}${chip('关系', r.stage)}${c.type === 'female' ? (g.status !== '未孕' && g.status !== '产后'
             ? chip('孕程', `${pregnancyStage(c)} ${g.weeks}周`) + chip('胎儿', g.fetuses) + chip('知情', g.awareness) + chip('倒计时', dueCountdown(c)) + chip('胎动', g.movement) + chip('腹围', g.belly ? g.belly + 'cm' : '')
             : chip('周期', `${p.cyclePhase}·第${p.cycleDay}天`) + chip('可孕', fertileHint(c)) + chip('孕程', '未孕')) : ''}${settings.nsfw && c.type === 'female' && n.markStyle !== '无' ? chip('淫纹', `${n.markStyle} Lv${n.markLevel}`) : ''}</div>
+        ${c.type === 'female' && settings.nsfw ? `<div class="pl-ring-row">${desireRing(n.desire)}<div class="pl-ring-side">${g.status === '未孕' ? cycleBar(c) : meter('孕周进度', g.weeks, 40)}</div></div>` : ''}
         <div class="pl-meters">${meter('好感', r.affection)}${settings.nsfw && c.type === 'female' ? meter('欲望', n.desire) : meter('信任', r.trust)}${c.type === 'female' ? (g.status !== '未孕' && g.status !== '产后' ? meter('孕周进度', g.weeks, 40) : meter('受孕风险', p.risk)) : ''}${settings.nsfw && c.type === 'female' ? meter('子宫含精ml', n.semenUterus, 200) : ''}</div>
         ${settings.nsfw && c.type === 'female' ? `<div class="pl-chips">${chip('体内含精', n.semenBody + 'ml')}${chip('最近内射', n.semenLast + 'ml')}${chip('深度', `${n.depth}cm·${depthStage(n.depth)}`)}${chip('宫口', n.cervix)}${chip('开宫', n.openIndex)}</div>` : ''}
         ${vizHTML(c)}
@@ -668,7 +688,7 @@ function statusBarHTML() {
                 <div class="pl-meters">${meter('亲密', r.intimacy)}${meter('占有欲', r.possessive)}${meter('顺从', r.obedience)}${meter('堕落', r.corruption)}${settings.nsfw && c.type === 'female' ? meter('愉悦', n.pleasure) + meter('湿润', n.wetness) : ''}</div>
                 ${c.type === 'female' ? `<div class="pl-chips">${chip('体质', p.constitution)}${chip('避孕', p.contraception)}${chip('子宫', p.uterus)}${chip('卵巢', p.ovary)}${chip('余韵', p.afterglow)}${chip('痕迹', p.traces)}${g.status !== '未孕' ? chip('胎儿', g.fetuses) + chip('知情', g.awareness) + chip('预产期', g.due) + chip('倒计时', dueCountdown(c)) + chip('孕吐', g.nausea) + chip('胎动', g.movement) + chip('腹围', g.belly ? g.belly + 'cm' : '') + chip('泌乳', g.lactation) : chip('累计生育', g.births)}</div>` : ''}
                 ${settings.nsfw && c.type === 'female' ? `
-                <div class="pl-sub">开发档案</div>
+                <div class="pl-sub">开发档案</div><div class="pl-radar-wrap">${radarSVG(c)}</div>
                 <div class="pl-meters">${DEVELOP_KEYS.map(k => meter(k, n.develop[k], 5)).join('')}</div>
                 <div class="pl-sub">部位状态</div>
                 <div class="pl-parts">${PART_KEYS.map(k => `<button type="button" class="pl-part ${barPart === k ? 'on' : ''}" data-pl="part" data-name="${k}">${k}</button>`).join('')}</div>
@@ -1263,7 +1283,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.9.0',
+    version: '0.9.1',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
