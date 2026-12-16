@@ -311,3 +311,19 @@ button:active{transform:scale(.97)}
 .pl-ava{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;
  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.85),rgba(214,77,112,.8) 62%,rgba(168,46,74,.9));
  color:#fff;font-size:11px;font-weight:700;margin-right:4px;vertical-align:-5px}
+/* 写死深色玻璃，免疫主题覆盖 */
+.pl-bar,.pl-modal,.pl-float-win,.pl-float-bar{
+ background:linear-gradient(155deg,rgba(52,32,46,.92),rgba(38,24,38,.90) 45%,rgba(86,36,56,.88))!important;
+ color:#f7ecef!important;backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+.pl-bar *,.pl-modal *,.pl-float-win *{color:#f7ecef!important}
+.pl-bar .pl-title,.pl-modal .pl-title{color:#f2a0b5!important}
+.pl-float-bar{background:linear-gradient(135deg,rgba(168,46,74,.92),rgba(120,36,60,.9))!important;color:#fff!important;flex-wrap:nowrap!important}
+.pl-float-bar span:first-child{white-space:nowrap;font-size:12px;letter-spacing:2px}
+.pl-card{background:linear-gradient(150deg,rgba(255,255,255,.14),rgba(255,255,255,.06))!important}
+.pl-inner{background:rgba(0,0,0,.28)!important}
+.pl-chip{background:rgba(255,255,255,.12)!important}
+.pl-chip b,.pl-chip span{color:#f2a0b5!important}
+.pl-tab{color:#f7ecef!important}.pl-tab.on{color:#fff!important}
+.pl-mini{background:rgba(255,255,255,.14)!important;color:#f7ecef!important;border:1px solid rgba(255,255,255,.35)!important}
+.pl-mini-main{background:linear-gradient(135deg,#d64d70,#a82e4a)!important;color:#fff!important}
+.pl-meter-label,.pl-meter-val{color:#f7ecef!important;opacity:.92}
