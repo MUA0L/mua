@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.9.7 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.9.8 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -603,8 +603,8 @@ function fixedImagesHTML(c) {
     const withdrawn = /退出|抽出|事后|结束|未进入/.test(String(c.nsfw.stage || ''));
     const showDepth = img.depth && decide('depth', di > 0 && !withdrawn && !(img.hideDepthWhenPregnant && pregnant));
     const showDevelop = img.develop && decide('develop', dev > 0 || c.nsfw.virgin === '是' || num(c.nsfw.counts?.['交配']) > 0);
-    const showSemen = img.semen && decide('semen', Math.max(semen, num(c.nsfw.semenBody)) > 0);
-    const showPreg = img.preg !== false && decide('preg', pregnant);
+    const showSemen = img.semen && semen > 0 && decide('semen', true);
+    const showPreg = img.preg !== false && pregnant && num(c.pregnancy.weeks) > 0 && decide('preg', true);
     const weeks = num(c.pregnancy.weeks);
     const pi = !pregnant ? 0 : weeks >= 28 ? 2 : 1;
     const figs = [
@@ -1293,7 +1293,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.9.7',
+    version: '0.9.8',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
