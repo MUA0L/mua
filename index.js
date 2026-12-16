@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.7.3 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.7.4 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -720,6 +720,7 @@ function editorHTML() {
             <input id="pl-new-name" type="text" placeholder="新角色名">
             <select id="pl-new-type"><option value="female">女方</option><option value="male">男方</option></select>
             <button type="button" class="pl-btn" data-pl="add-char">添加角色</button>
+            <button type="button" class="pl-btn" data-pl="scan-chars">扫描人物</button>
             <button type="button" class="pl-btn" data-pl="advance-day">推进一天</button>
             <button type="button" class="pl-btn" data-pl="export">导出JSON</button>
             <button type="button" class="pl-btn" data-pl="import">导入JSON</button>
@@ -756,13 +757,14 @@ function editorHTML() {
         <div class="pl-grid">
             <label class="pl-f"><span>API 地址（OpenAI 兼容，如 https://api.example.com/v1）</span><input type="text" data-api-cfg="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.openai.com/v1"></label>
             <label class="pl-f"><span>API Key</span><input type="password" data-api-cfg="apiKey" value="${esc(api.apiKey)}" placeholder="sk-..." autocomplete="off"></label>
-            <label class="pl-f"><span>模型</span><input type="text" data-api-cfg="model" value="${esc(api.model)}" placeholder="gpt-4o-mini / deepseek-chat / ..."></label>
+            <label class="pl-f"><span>模型（可拉取列表后点选）</span><input type="text" id="pl-api-model" list="pl-model-list" data-api-cfg="model" value="${esc(api.model)}" placeholder="点「拉取模型」后选择"><datalist id="pl-model-list">${(api.models || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist></label>
             <label class="pl-f"><span>温度</span><input type="number" step="0.1" min="0" max="2" data-api-cfg="temperature" value="${esc(api.temperature)}"></label>
             <label class="pl-f"><span>读取最近消息数</span><input type="number" min="1" max="30" data-api-cfg="contextMessages" value="${esc(api.contextMessages)}"></label>
         </div>
         <div class="pl-row">
             <label><input type="checkbox" data-api-cfg="enabled" ${api.enabled ? 'checked' : ''}> 启用副 API</label>
             <label><input type="checkbox" data-api-cfg="auto" ${api.auto ? 'checked' : ''}> 每楼 AI 回复后自动改变量</label>
+            <button type="button" class="pl-btn" data-pl="api-models">拉取模型</button>
             <button type="button" class="pl-btn" data-pl="api-test">测试连接</button>
         </div>
         <div class="pl-row">
@@ -858,6 +860,23 @@ document.addEventListener('click', async (e) => {
         delete s.characters[activeName];
         s.order = s.order.filter(n => n !== activeName);
         logEvent(`删除档案：${activeName}`); activeName = null; barTab = '总览'; refresh();
+    }
+    else if (act === 'scan-chars') {
+        const found = scanCharacters();
+        globalThis.toastr?.[found.length ? 'success' : 'info']?.(
+            found.length ? `扫描建档：${found.join('、')}` : '没扫到新人物（已建档的不重复）', '人物扫描');
+    }
+    else if (act === 'api-models') {
+        const status = document.getElementById('pl-api-status');
+        const setStatus = (t) => { lastSubApiMsg = t; if (status) status.textContent = t; };
+        setStatus('正在拉取模型列表…');
+        fetchModels().then(models => {
+            const cfg = apiConfig(); cfg.models = models;
+            if (!cfg.model && models.length) cfg.model = models[0];
+            saveSettingsDebounced(); renderPanel();
+            const msg = `已拉取 ${models.length} 个模型，点模型框可下拉选择`;
+            lastSubApiMsg = msg; globalThis.toastr?.success?.(msg, '独立副 API');
+        }).catch(e => { setStatus(`拉取失败：${e.message}`); globalThis.toastr?.error?.(e.message, '独立副 API'); });
     }
     else if (act === 'advance-day') advanceDay();
     else if (act === 'roll') { const c = s.characters[activeName]; if (c) pregnancyRoll(c); }
@@ -968,6 +987,38 @@ function apiHeaders() {
     if (key) h.Authorization = `Bearer ${key}`;
     return h;
 }
+async function fetchModels() {
+    const url = apiEndpoint('models');
+    if (!url) throw new Error('先填 API 地址');
+    const resp = await fetch(url, { headers: apiHeaders() });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    const list = (data.data || data.models || []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);
+    if (!list.length) throw new Error('模型列表为空');
+    return list;
+}
+function scanCharacters() {
+    const ctx = getContext();
+    const s = getState();
+    const found = [];
+    const add = (name) => {
+        name = String(name || '').trim();
+        if (!name || name === '总览' || name.length > 20) return;
+        if (!s.characters[name]) {
+            s.characters[name] = newCharacter(name, 'female');
+            s.order.push(name); found.push(name);
+        }
+    };
+    add(ctx.name2);
+    const chat = ctx.chat || [];
+    chat.forEach(m => { if (!m.is_user && m.name) add(m.name); });
+    chat.forEach(m => {
+        const text = String(m.mes || '');
+        for (const mm of text.matchAll(/\[监测人物\.([^\]]+)\]/g)) add(mm[1]);
+    });
+    if (found.length) { logEvent(`扫描建档：${found.join('、')}`); refresh(); }
+    return found;
+}
 async function testApiConnection() {
     const cfg = apiConfig();
     const url = apiEndpoint('models');
@@ -1059,7 +1110,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.7.3',
+    version: '0.7.4',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
