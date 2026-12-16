@@ -271,8 +271,8 @@
 .pl-fixed-img{position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.42);
  box-shadow:0 14px 34px rgba(0,0,0,.45);animation:pl-rise .5s ease both;margin:0}
 .pl-fixed-img img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block}
-.pl-fixed-img figcaption{position:absolute;left:0;right:0;bottom:0;padding:22px 11px 9px;
- background:linear-gradient(transparent,rgba(20,8,14,.85));color:#fff;font-size:12px;font-weight:700}
+.pl-fixed-img figcaption{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;
+ background:linear-gradient(transparent,rgba(20,8,14,.85));color:#fff;font-size:10px;font-weight:600;line-height:1.35}
 .pl-fold,.pl-sec{border-radius:16px!important;background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.28)!important}
 .pl-f input,.pl-row input,.pl-row select{background:rgba(0,0,0,.22)!important;border:1px solid rgba(255,255,255,.3)!important;border-radius:11px!important;color:inherit}
 .pl-float-orb{background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.65),rgba(214,77,112,.55) 60%,rgba(168,46,74,.7))!important;
