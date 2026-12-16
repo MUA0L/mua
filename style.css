@@ -233,3 +233,19 @@
   backdrop-filter: blur(8px);
   border-color: rgba(255,255,255,.35) !important;
 }
+/* 优化UI定版：分段控件/玻璃砖/动画 */
+.pl-tabs { display:flex; gap:5px; background:rgba(0,0,0,.20); border:1px solid rgba(255,255,255,.22);
+  border-radius:99px; padding:4px; }
+.pl-tab { flex:1; text-align:center; border:none !important; background:transparent !important;
+  border-radius:99px; padding:5px 0; transition:all .25s; }
+.pl-tab.on { background:linear-gradient(135deg,#d64d70,#a82e4a) !important;
+  box-shadow:0 4px 14px rgba(200,62,93,.5); }
+.pl-bar, .pl-modal { border-radius:24px !important; }
+.pl-card { border-radius:18px !important; animation:pl-rise .45s ease both; }
+.pl-fill { animation:pl-grow .8s ease both; }
+@keyframes pl-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+@keyframes pl-grow { from { width:0; } }
+.pl-thought { background:rgba(0,0,0,.17); border-left:2.5px solid #e86a8a;
+  border-radius:0 10px 10px 0; padding:7px 10px; animation:pl-rise .6s ease both; }
+.pl-fixed-img img { width:100%; display:block; border-radius:12px; }
+.pl-float-bar { background:linear-gradient(135deg,rgba(214,77,112,.55),rgba(168,46,74,.45)) !important; }
