@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.8.1 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.8.2 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -690,6 +690,47 @@ function statusBarHTML() {
         <div class="pl-tabs">${tabs}</div>${body}</div>`;
 }
 
+function applyFloatPos(dock) {
+    const pos = settings.floatPos;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+        dock.style.left = Math.max(0, Math.min(innerWidth - 60, pos.x)) + 'px';
+        dock.style.top = Math.max(0, Math.min(innerHeight - 60, pos.y)) + 'px';
+        dock.style.right = 'auto'; dock.style.bottom = 'auto';
+    }
+}
+function makeDraggable(dock) {
+    applyFloatPos(dock);
+    let start = null, moved = false;
+    dock.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button') && !e.target.closest('.pl-float-orb')) return;
+        if (!e.target.closest('.pl-float-bar') && !e.target.closest('.pl-float-orb')) return;
+        const r = dock.getBoundingClientRect();
+        start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+        moved = false;
+        dock.setPointerCapture?.(e.pointerId);
+    });
+    dock.addEventListener('pointermove', (e) => {
+        if (!start) return;
+        const dx = e.clientX - start.x, dy = e.clientY - start.y;
+        if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+        if (!moved) return;
+        dock.style.left = Math.max(0, Math.min(innerWidth - 60, start.left + dx)) + 'px';
+        dock.style.top = Math.max(0, Math.min(innerHeight - 60, start.top + dy)) + 'px';
+        dock.style.right = 'auto'; dock.style.bottom = 'auto';
+    });
+    dock.addEventListener('pointerup', (e) => {
+        if (!start) return;
+        if (moved) {
+            const r = dock.getBoundingClientRect();
+            settings.floatPos = { x: r.left, y: r.top };
+            saveSettingsDebounced();
+            e.preventDefault(); e.stopPropagation();
+            dock.dataset.justDragged = '1';
+            setTimeout(() => delete dock.dataset.justDragged, 300);
+        }
+        start = null;
+    });
+}
 function renderDock() {
     let dock = document.getElementById('physio-loom-dock');
     if (!settings.enabled || !settings.showDock) { dock?.remove(); return; }
@@ -698,7 +739,9 @@ function renderDock() {
         dock.id = 'physio-loom-dock';
         dock.className = 'pl-float';
         document.body.appendChild(dock);
+        makeDraggable(dock);
     }
+    applyFloatPos(dock);
     dock.innerHTML = dockCollapsed
         ? `<button type="button" class="pl-float-orb pl-theme-${settings.theme}" data-pl="dock" title="人物状态">态</button>`
         : `<div class="pl-float-win"><div class="pl-float-bar">
@@ -842,7 +885,7 @@ document.addEventListener('click', async (e) => {
     if (act === 'tab') { barTab = el.dataset.name; barExpanded = false; renderPanel(); }
     else if (act === 'expand') { barExpanded = !barExpanded; renderPanel(); }
     else if (act === 'part') { barPart = el.dataset.name; renderPanel(); }
-    else if (act === 'dock') { dockCollapsed = !dockCollapsed; renderDock(); }
+    else if (act === 'dock') { if (document.getElementById('physio-loom-dock')?.dataset.justDragged) return; dockCollapsed = !dockCollapsed; renderDock(); }
     else if (act === 'theme') {
         const i = THEMES.findIndex(t => t.id === settings.theme);
         settings.theme = THEMES[(i + 1) % THEMES.length].id;
@@ -1213,7 +1256,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.8.1',
+    version: '0.8.2',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
