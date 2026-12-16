@@ -182,3 +182,54 @@
 .pl-float-body .pl-bar { border-radius: 0; border: none; box-shadow: none; }
 .pl-float-bar { cursor: grab; touch-action: none; user-select: none; }
 .pl-float-orb { touch-action: none; user-select: none; }
+/* 玻璃色 UI */
+.pl-bar, .pl-modal, .pl-float-win {
+  background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(200,62,93,.10)) !important;
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(255,255,255,.35) !important;
+  box-shadow: 0 18px 50px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.08) !important;
+}
+.pl-theme-porcelain.pl-bar, .pl-theme-porcelain.pl-modal {
+  background: linear-gradient(150deg, rgba(255,255,255,.55), rgba(255,255,255,.28) 45%, rgba(200,62,93,.12)) !important;
+  border-color: rgba(255,255,255,.7) !important;
+}
+.pl-card, .pl-sec, .pl-fold, .pl-fixed-img, .pl-inner {
+  background: rgba(255,255,255,.10) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255,255,255,.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+}
+.pl-theme-porcelain .pl-card, .pl-theme-porcelain .pl-sec, .pl-theme-porcelain .pl-fold {
+  background: rgba(255,255,255,.42) !important;
+  border-color: rgba(255,255,255,.75) !important;
+}
+.pl-chip, .pl-tab, .pl-mini, .pl-expand {
+  background: rgba(255,255,255,.14) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255,255,255,.35) !important;
+}
+.pl-tab.on, .pl-mini.on {
+  background: linear-gradient(135deg, rgba(200,62,93,.75), rgba(168,46,74,.65)) !important;
+}
+.pl-float-bar {
+  background: linear-gradient(135deg, rgba(200,62,93,.55), rgba(168,46,74,.45)) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255,255,255,.35);
+}
+.pl-float-orb {
+  background: linear-gradient(150deg, rgba(255,255,255,.35), rgba(200,62,93,.35)) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255,255,255,.5) !important;
+  box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.6) !important;
+}
+.pl-track { background: rgba(255,255,255,.18) !important; }
+.pl-f input, .pl-row input, .pl-row select {
+  background: rgba(255,255,255,.16) !important;
+  backdrop-filter: blur(8px);
+  border-color: rgba(255,255,255,.35) !important;
+}
