@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.1.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.2.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -96,7 +96,28 @@ function getState() {
 
 let undoSnapshot = null;
 function snapshotForUndo() { try { undoSnapshot = JSON.stringify(getState()); } catch {} }
-function saveState() {
+function recordTrend() {
+    const st = getState();
+    if (!Array.isArray(st.trend)) st.trend = [];
+    const snap = {};
+    st.order.forEach(n => { const c = st.characters[n]; if (c) snap[n] = Math.round(num(c.relation.affection)); });
+    const last = st.trend[st.trend.length - 1];
+    if (!last || JSON.stringify(last.v) !== JSON.stringify(snap)) {
+        st.trend.push({ t: Date.now(), v: snap });
+        st.trend = st.trend.slice(-40);
+    }
+}
+function trendSVG(name) {
+    const st = getState();
+    const pts = (st.trend || []).map(x => x.v?.[name]).filter(v => typeof v === 'number');
+    if (pts.length < 2) return '';
+    const W = 260, H = 44, max = Math.max(100, ...pts), min = Math.min(0, ...pts);
+    const X = i => 6 + i * (W - 12) / (pts.length - 1);
+    const Y = v => H - 6 - (v - min) / Math.max(1, max - min) * (H - 12);
+    const line = pts.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+    return `<div style="margin-top:10px"><div style="font-size:10px;opacity:.75;margin-bottom:3px">好感走势 · ${pts[0]} → ${pts[pts.length - 1]}</div><svg viewBox="0 0 ${W} ${H}" style="width:100%"><polyline points="${line}" fill="none" stroke="#e86a8a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(pts.length - 1)}" cy="${Y(pts[pts.length - 1])}" r="3.6" fill="#fff" stroke="#e86a8a" stroke-width="2"/></svg></div>`;
+}
+function saveState() { recordTrend();
     const ctx = getContext();
     try { ctx.saveMetadataDebounced?.(); } catch { /* older ST */ }
     try { ctx.saveChatDebounced?.(); } catch { /* noop */ }
@@ -683,7 +704,7 @@ function statusBarHTML() {
                 ${f.relation.inner ? `<div style="font-style:italic;font-size:12.5px;margin:10px 0 2px;padding:7px 10px;background:rgba(0,0,0,.28);border-left:2.5px solid #e86a8a;border-radius:0 10px 10px 0">「${esc(f.relation.inner)}」</div>` : ''}
                 <div style="display:flex;align-items:center;gap:12px;margin-top:12px">${f.type === 'female' && settings.nsfw ? desireRing(f.nsfw.desire) : ''}
                 <div style="flex:1;display:grid;gap:9px">${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}</div></div>
-                <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${Math.max(1,num(f.physio.cycleDay,1))}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>
+                <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${Math.max(1,num(f.physio.cycleDay,1))}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>${trendSVG(sorted[0])}
             </div>`
             + (sorted.length > 1 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${sorted.slice(1).map(n => {
                 const c = s.characters[n];
@@ -1320,7 +1341,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.1.0',
+    version: '1.2.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
