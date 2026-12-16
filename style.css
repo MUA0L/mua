@@ -277,3 +277,19 @@
 .pl-f input,.pl-row input,.pl-row select{background:rgba(0,0,0,.22)!important;border:1px solid rgba(255,255,255,.3)!important;border-radius:11px!important;color:inherit}
 .pl-float-orb{background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.65),rgba(214,77,112,.55) 60%,rgba(168,46,74,.7))!important;
  backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.65)!important;color:#fff!important}
+.pl-ring{width:58px;height:58px;flex:none}
+.pl-ring-row{display:flex;align-items:center;gap:12px;margin:10px 0}
+.pl-ring-side{flex:1}
+.pl-cycle-head{display:flex;justify-content:space-between;font-size:11px}
+.pl-cycle-track{display:flex;gap:2px;margin-top:5px}
+.pl-cycle-labels{display:flex;justify-content:space-between;font-size:9.5px;opacity:.7;margin-top:3px}
+.pl-radar{width:150px;display:block;margin:0 auto}
+.pl-detail{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.26);border-radius:18px;padding:12px;margin-top:10px;animation:pl-rise .4s ease both}
+.pl-sub{font-size:12px;font-weight:700;letter-spacing:2px;margin:12px 0 8px}
+.pl-parts{display:flex;gap:5px;flex-wrap:wrap}
+.pl-part{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.32);border-radius:99px;padding:3px 11px;font-size:11px;color:inherit;cursor:pointer}
+.pl-part.on{background:linear-gradient(135deg,rgba(214,77,112,.85),rgba(168,46,74,.65));color:#fff}
+.pl-actions{display:flex;gap:6px}.pl-act{flex:1;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.36);border-radius:99px;padding:7px 0;font-size:11.5px;color:inherit;cursor:pointer}
+.pl-expand{width:100%;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.36);border-radius:99px;padding:8px 0;font-size:12px;color:inherit;cursor:pointer;margin-top:10px}
+button:active{transform:scale(.97)}
+.pl-float-body{scrollbar-width:none}.pl-float-body::-webkit-scrollbar{display:none}
