@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v0.8.4 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v0.9.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -640,10 +640,10 @@ function statusBarHTML() {
     let body = '';
     if (barTab === '总览') {
         body = `<div class="pl-chips">${chip('追踪', names.length + ' 人')}${chip('怀孕', pregnant + ' 人')}${settings.nsfw ? chip('内射合计', totalCounts('内射')) + chip('多人场次', totalCounts('多人')) : ''}</div>`
-            + names.map(n => {
+            + [...names].sort((a, b) => (b === settings.featured) - (a === settings.featured)).map((n, idx) => {
                 const c = s.characters[n];
                 const preg = c.type === 'female' && c.pregnancy.status !== '未孕';
-                return `<div class="pl-card" data-pl="tab" data-name="${esc(n)}">
+                return `<div class="pl-card ${idx === 0 ? 'pl-featured' : 'pl-half'}" data-pl="${idx === 0 ? 'tab' : 'featured'}" data-name="${esc(n)}">
                     <div class="pl-card-head"><b>${esc(n)}${preg ? '<i class="pl-dot"></i>' : ''}</b><span>${esc(c.relation.mood || c.relation.stage || '')}${c.present ? '' : ' · 不在场'}</span></div>
                     ${c.relation.inner ? `<div class="pl-inner">「${esc(c.relation.inner)}」</div>` : ''}
                     <div class="pl-meters">${meter('好感', c.relation.affection)}${c.type === 'female' ? (preg ? meter('孕周进度', c.pregnancy.weeks, 40) : meter('受孕风险', c.physio.risk)) : meter('愉悦', c.male.pleasure)}${settings.nsfw && c.type === 'female' ? meter('欲望', c.nsfw.desire) + meter('子宫含精ml', c.nsfw.semenUterus, 200) : ''}</div>
@@ -746,7 +746,7 @@ function renderDock() {
         ? `<button type="button" class="pl-float-orb pl-theme-${settings.theme}" data-pl="dock" title="人物状态">态</button>`
         : `<div class="pl-float-win"><div class="pl-float-bar">
             <span>人物状态 · 悬浮窗</span>
-            <span><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button>
+            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button>
             <button type="button" class="pl-mini" data-pl="dock" title="收起">▾</button></span></div>
             <div class="pl-float-body">${statusBarHTML()}</div></div>`;
 }
@@ -935,6 +935,13 @@ document.addEventListener('click', async (e) => {
             lastSubApiMsg = msg; globalThis.toastr?.success?.(msg, '独立副 API');
         }).catch(e => { setStatus(`拉取失败：${e.message}`); globalThis.toastr?.error?.(e.message, '独立副 API'); });
     }
+    else if (act === 'refresh-status') {
+        globalThis.toastr?.info?.('副 API 读取最新楼层中…', '刷新状态');
+        runApiVariableUpdate('只根据最新一楼剧情增量更新状态', 1)
+            .then(r => globalThis.toastr?.success?.(`已刷新：更新 ${r?.applied ?? 0} 项`, '刷新状态'))
+            .catch(e => globalThis.toastr?.error?.(e.message, '刷新状态'));
+    }
+    else if (act === 'featured') { settings.featured = el.dataset.name; saveSettingsDebounced(); barTab = '总览'; renderPanel(); }
     else if (act === 'backfill') {
         globalThis.toastr?.info?.('正在读全部历史楼层补全状态，楼层多会分段跑，稍等…', '补全状态');
         backfillState().then(r => globalThis.toastr?.success?.(`补全完成：${r.chunks} 段历史，共更新 ${r.applied} 项`, '补全状态'))
@@ -1175,14 +1182,14 @@ async function backfillState() {
     saveState(); renderPanel();
     return { chunks: chunks.length, applied };
 }
-async function runApiVariableUpdate(instruction = '') {
+async function runApiVariableUpdate(instruction = '', floorCount = 0) {
     const cfg = apiConfig();
     if (apiRunning) throw new Error('副 API 正在运行');
     const url = apiEndpoint('chat/completions');
     if (!url) throw new Error('先填 API 地址');
     if (!cfg.model) throw new Error('先填模型名');
     const ctx = getContext();
-    const recent = (ctx.chat || []).slice(-Math.max(1, num(cfg.contextMessages, 6)))
+    const recent = (ctx.chat || []).slice(-Math.max(1, floorCount || num(cfg.contextMessages, 6)))
         .map(m => `${m.is_user ? '用户' : (m.name || '角色')}：${String(m.mes || '').replace(/<监测更新>[\s\S]*?<\/监测更新>/g, '').trim()}`)
         .filter(t => t.length > 3).join('\n\n');
     const system = [
@@ -1256,7 +1263,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '0.8.4',
+    version: '0.9.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
