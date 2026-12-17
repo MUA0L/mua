@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v6.0.0 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
+// 人物生理与孕程监测 v6.0.1 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -216,7 +216,7 @@ function trendReplay(name) {
     const pts = (st.trend || []).map(x => x.v?.[name]).filter(v => typeof v === 'number');
     if (pts.length < 3) return '';
     const idx = trendReplayIdx >= 0 && trendReplayIdx < pts.length ? trendReplayIdx : pts.length - 1;
-    return `<div class="pl-trend-replay"><span>回放</span><input type="range" min="0" max="${pts.length - 1}" value="${idx}" data-pl-range="trend"><b>${pts[idx]}</b></div>`;
+    return `<div class="pl-trend-replay"><span>回放</span><input type="range" min="0" max="${pts.length - 1}" value="${idx}" data-pl-range="trend" data-vals="${pts.join(',')}"><b>${pts[idx]}</b></div>`;
 }
 function trendSVG(name) {
     const st = getState();
@@ -679,6 +679,11 @@ Object.assign(ALIASES, {
     '高潮状态': 'nsfw.climax', '高潮阶段': 'nsfw.climax',
 });
 COUNT_KEYS.forEach(k => { ALIASES[`计数.${k}`] = `nsfw.counts.${k}`; ALIASES[`今日${k}`] = `nsfw.today.${k}`; });
+// 「阶段」一词两义：值是插入阶段词时指 nsfw.stage，否则指关系阶段
+const INSERT_STAGES = ['未进入', '破处', '通道内', '前穹窿错位', '后穹窿错位', '抵触宫颈', '开拓宫颈', '初入宫腔', '宫环锁合', '宫内射精', '退出闭合'];
+function resolveStageAlias(raw) {
+    return INSERT_STAGES.includes(String(raw ?? '').trim()) ? 'nsfw.stage' : 'relation.stage';
+}
 DEVELOP_KEYS.forEach(k => { ALIASES[`${k}开发`] = `nsfw.develop.${k}`; });
 
 // ---------- 提示词注入 ----------
@@ -868,7 +873,8 @@ function applyUpdateBlock(blockText) {
     const setField = (c, key, raw, deltaSign = 0) => {
         if (!c) return false;
         const cleanKey = String(key || '').trim().replace(/\s+/g, '').replace(/．/g, '.');
-        const path = ALIASES[cleanKey] || ALIASES[cleanKey.replace(/^.*[.]/, '')] || cleanKey;
+        const path = cleanKey === '阶段' ? resolveStageAlias(raw)
+            : (ALIASES[cleanKey] || ALIASES[cleanKey.replace(/^.*[.]/, '')] || cleanKey);
         if (!/^(relation|physio|pregnancy|nsfw|male|parts)\.[\w\u4e00-\u9fff.]+$/.test(path)) return false;
         const old = getPath(c, path);
         let value = coerce(path, raw);
@@ -1065,19 +1071,19 @@ function advanceTime(days = 1) {
             const scene = sceneState(c);
             if (isPregnant(c)) {
                 const beforeWeeks = Math.max(0, num(c.pregnancy.weeks));
-                const totalDays = beforeWeeks * 7 + clamp(num(c.pregnancy.days), 0, 6) + wholeDays;
+                const totalDays = beforeWeeks * 7 + clamp(num(c.pregnancy.days), 0, 6.99) + amount;
                 c.pregnancy.weeks = Math.floor(totalDays / 7);
-                c.pregnancy.days = totalDays % 7;
+                c.pregnancy.days = Math.round((totalDays % 7) * 100) / 100;
                 c.physio.cyclePhase = '妊娠';
                 c.physio.fertile = '';
                 c.physio.risk = 0;
-                if (wholeDays && c.pregnancy.weeks !== beforeWeeks) {
+                if (c.pregnancy.weeks !== beforeWeeks) {
                     changes.push(`${name} 孕周 ${beforeWeeks} → ${c.pregnancy.weeks}周`);
                     milestones.filter(([w]) => beforeWeeks < w && c.pregnancy.weeks >= w)
                         .forEach(([, label]) => changes.push(`${name} 达成孕程里程碑「${label}」`));
                 }
-                if (wholeDays && num(c.pregnancy.belly) > 0 && c.pregnancy.weeks >= 12) {
-                    c.pregnancy.belly = Math.min(115, Math.round((num(c.pregnancy.belly) + wholeDays * 0.35) * 10) / 10);
+                if (num(c.pregnancy.belly) > 0 && c.pregnancy.weeks >= 12) {
+                    c.pregnancy.belly = Math.min(115, Math.round((num(c.pregnancy.belly) + amount * 0.35) * 10) / 10);
                 }
             } else if (c.pregnancy.status === '产后') {
                 c.physio.cyclePhase = '产后';
@@ -3774,7 +3780,15 @@ function fixedImagesHTML(c) {
     if (candidates.length > 3) {
         const manual = candidates.filter(x => flag(x.key) === '显示');
         const auto = candidates.filter(x => flag(x.key) !== '显示').sort((a, b) => b.priority - a.priority);
-        const keep = new Set([...manual, ...auto.slice(0, 3)].map(x => x.key));
+        const keep = new Set([...manual, ...auto.filter(x => x.key === 'preg'), ...auto.slice(0, 3)].map(x => x.key));
+        // 怀孕图不被三图上限挤掉：超额时优先保留怀孕图，再按优先级补满三张
+        if (keep.size > 3) {
+            const ranked = [...candidates].sort((a, b) =>
+                (flag(b.key) === '显示') - (flag(a.key) === '显示')
+                || (b.key === 'preg') - (a.key === 'preg')
+                || b.priority - a.priority);
+            keep.clear(); ranked.slice(0, 3).forEach(x => keep.add(x.key));
+        }
         shown = candidates.filter(x => keep.has(x.key));
     }
     if (!shown.length) return '';
@@ -3823,7 +3837,7 @@ function sanitizeState() {
             c.nsfw.semenUterus = Math.max(0, num(c.nsfw.semenUterus));
             if (c.pregnancy.status === '未孕') { c.pregnancy.weeks = 0; c.pregnancy.days = 0; c.pregnancy.belly = 0; }
             c.pregnancy.weeks = Math.max(0, num(c.pregnancy.weeks));
-            c.pregnancy.days = clamp(num(c.pregnancy.days), 0, 6);
+            c.pregnancy.days = clamp(num(c.pregnancy.days), 0, 6.99);
             const cl = Math.max(20, num(c.physio.cycleLength, 28));
             c.physio.cycleLength = cl;
             c.physio.cycleDay = ((Math.max(1, num(c.physio.cycleDay, 1)) - 1) % cl) + 1;
@@ -3939,7 +3953,7 @@ function statusBarHTML() { sanitizeState();
         const fQuote = f.relation.inner
             ? `<div class="pl-poster-quote"><em>心声</em>「${esc(f.relation.inner)}」</div>`
             : `<div class="pl-poster-quote"><em>状态</em>${esc(f.relation.event || f.relation.mood || '安静陪伴中')}</div>`;
-        const posterHero = `<div class="pl-poster-hero is-clickable${fpreg ? ' is-pregnant' : ''}" style="--pl-char-hue:${fHue}" data-pl="tab" data-name="${esc(sorted[0])}" ondblclick="window.PhysioLoom&&PhysioLoom.openPanel&&PhysioLoom.openPanel('edit')" title="点击进档案 · 双击编辑">
+        const posterHero = `<div class="pl-poster-hero is-clickable${fpreg ? ' is-pregnant' : ''}" style="--pl-char-hue:${fHue}" data-pl="tab" data-name="${esc(sorted[0])}" title="点击进档案">
             <span class="pl-poster-blob" aria-hidden="true"></span>
             <span class="pl-poster-vtag" aria-hidden="true">焦点档案</span>
             <div class="pl-poster-top">
@@ -4223,8 +4237,9 @@ function renderDock() {
         document.body.appendChild(dock);
         makeDraggable(dock);
     }
-    dock.classList.toggle('pl-float-expanded', !dockCollapsed);
-    dock.classList.toggle('pl-float-collapsed', dockCollapsed);
+    const showBar = !dockCollapsed && !panelOpen;
+    dock.classList.toggle('pl-float-expanded', showBar);
+    dock.classList.toggle('pl-float-collapsed', !showBar);
     const orbMenu = orbMenuOpen ? `<div class="pl-orb-menu pl-theme-${settings.theme}">
         ${apiTaskHTML()}
         <div class="pl-orb-menu-grid">
@@ -4242,8 +4257,8 @@ function renderDock() {
     const orbChar = orbName ? orbState.characters[orbName] : null;
     const orbBadge = orbChar ? (orbChar.type === 'female' && orbChar.pregnancy.status !== '未孕' && orbChar.pregnancy.status !== '产后'
         ? `${num(orbChar.pregnancy.weeks)}周` : `${Math.round(num(orbChar.relation.affection))}`) : '';
-    dock.innerHTML = orbMenu + `<button type="button" class="pl-float-orb" data-pl="dock" title="${dockCollapsed ? '展开人物状态（长按出菜单）' : '收起人物状态（长按出菜单）'}">态${orbBadge ? `<i class="pl-orb-badge">${esc(orbBadge)}</i>` : ''}</button>`
-        + (dockCollapsed ? '' : `<div class="pl-float-bar pl-theme-${settings.theme}" style="opacity:${(num(settings.floatOpacity, 96) || 96) / 100}">
+    dock.innerHTML = orbMenu + `<button type="button" class="pl-float-orb" data-pl="dock" title="${showBar ? '收起人物状态（长按出菜单）' : '展开人物状态（长按出菜单）'}">态${orbBadge ? `<i class="pl-orb-badge">${esc(orbBadge)}</i>` : ''}</button>`
+        + (!showBar ? '' : `<div class="pl-float-bar pl-theme-${settings.theme}" style="opacity:${(num(settings.floatOpacity, 96) || 96) / 100}">
             <div class="pl-float-bar-top"><span class="pl-float-bar-title">PHYSIO LOOM · v6.0</span><div class="pl-top-actions"><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status" ${apiBusyAttr()}>⟳ 刷新</button><button type="button" class="pl-mini" data-pl="open-panel" data-name="edit">编辑</button><button type="button" class="pl-mini ${toolsOpen ? 'on' : ''}" data-pl="toggle-tools" title="更多工具">···</button><button type="button" class="pl-mini" data-pl="dock" title="收起">—</button></div></div>
             ${toolsOpen ? `<div class="pl-float-quick"><button type="button" class="pl-mini" data-pl="scan-chars" ${apiBusyAttr()}>扫描</button><button type="button" class="pl-mini" data-pl="backfill" ${apiBusyAttr()}>${backfillButtonLabel()}</button><button type="button" class="pl-mini" data-pl="reset-floor" ${apiBusyAttr()}>重置</button><button type="button" class="pl-mini" data-pl="undo">撤销</button><button type="button" class="pl-mini ${settings.compact ? 'on' : ''}" data-pl="toggle-compact">${settings.compact ? '紧凑✓' : '紧凑'}</button></div>` : ''}
             ${apiTaskHTML()}
@@ -4363,6 +4378,7 @@ function editorHTML() {
         </div>
         <div id="pl-api-out" class="pl-log">${esc(lastApiMsg || '脚本调用：PhysioLoom.setVariable(\'伊丽丝\',\'好感\',90) · 斜杠命令 /physio-set 伊丽丝 好感 90')}</div>
     </details>
+    <details class="pl-sec pl-fold" ${openSecs.has('插件设置') ? 'open' : ''}><summary data-sec="插件设置">插件设置</summary>${settingsHTML()}</details>
     <details class="pl-sec pl-fold"><summary>注入预览（发给AI的内容）</summary><pre class="pl-pre">${esc(buildInjection() || '（未启用注入或暂无角色）')}</pre></details>
         <details class="pl-sec pl-fold" ${openSecs.has('改档记录') ? 'open' : ''}><summary data-sec="改档记录">改档记录</summary>${s.log.length ? `<div class="pl-timeline">${s.log.slice(0, 20).map(l => `<div><span style="opacity:.65;font-size:10.5px">${esc(new Date(l.t).toLocaleString())}</span><br>${esc(l.text)}</div>`).join('')}</div>` : '<div class="pl-empty">暂无记录</div>'}</details>
     </div>`;
@@ -4429,7 +4445,7 @@ document.addEventListener('click', async (e) => {
             requestAnimationFrame(() => applyFloatPos(nextDock, true));
         }
     }
-    else if (act === 'toggle-compact') { settings.compact = !settings.compact; orbMenuOpen = false; saveSettingsDebounced(); renderPanel(); globalThis.toastr?.info?.(settings.compact ? '紧凑模式开' : '紧凑模式关', '人物状态'); }
+    else if (act === 'toggle-compact') { settings.compact = !settings.compact; orbMenuOpen = false; toolsOpen = false; saveSettingsDebounced(); renderPanel(); globalThis.toastr?.info?.(settings.compact ? '紧凑模式开' : '紧凑模式关', '人物状态'); }
     else if (act === 'theme') {
         const i = THEMES.findIndex(t => t.id === settings.theme);
         settings.theme = THEMES[(i + 1) % THEMES.length].id;
@@ -4650,7 +4666,9 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
     const el = e.target;
     const s = getState();
-    if (el.dataset?.imgCfg) {
+    if (el.dataset?.plRange === 'trend') {
+        renderDock();
+    } else if (el.dataset?.imgCfg) {
         imgConfig()[el.dataset.imgCfg] = el.checked;
         saveSettingsDebounced(); renderPanel();
     } else if (el.dataset?.apiCfg) {
@@ -4716,10 +4734,16 @@ function scheduleEditorSync() {
 }
 
 document.addEventListener('input', (e) => {
-    if (e.target?.dataset?.plRange === 'trend') { trendReplayIdx = num(e.target.value); renderDock(); return; }
+    if (e.target?.dataset?.plRange === 'trend') {
+        trendReplayIdx = num(e.target.value);
+        const vals = String(e.target.dataset.vals || '').split(',');
+        const b = e.target.closest?.('.pl-trend-replay')?.querySelector('b');
+        if (b && vals[trendReplayIdx] !== undefined) b.textContent = vals[trendReplayIdx];
+        return;
+    }
     if (e.target?.dataset?.plRange === 'opacity') {
         settings.floatOpacity = num(e.target.value, 96);
-        const win = document.querySelector('#physio-loom-dock .pl-float-win');
+        const win = document.querySelector('#physio-loom-dock .pl-float-bar');
         if (win) win.style.opacity = settings.floatOpacity / 100;
         const label = document.querySelector('[data-pl-opacity-label]');
         if (label) label.textContent = `${settings.floatOpacity}%`;
@@ -5125,7 +5149,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '6.0.0',
+    version: '6.0.1',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
@@ -5156,7 +5180,7 @@ const PhysioLoomAPI = {
     },
     setVariable: (name, key, value) => {
         const c = apiEnsureCharacter(name);
-        const path = resolvePath(key);
+        const path = key === '阶段' ? resolveStageAlias(value) : resolvePath(key);
         if (!c || !path) return false;
         if (!setPath(c, path, coerce(path, value))) return false;
         logEvent(`API 改变量：${name}.${key} = ${value}`);
@@ -5216,6 +5240,8 @@ const PhysioLoomAPI = {
     },
     runSubApi: (instruction = '') => runApiVariableUpdate(instruction),
     testSubApi: () => testApiConnection(),
+    openPanel: (view = 'bar') => { panelOpen = true; panelView = view === 'edit' ? 'edit' : 'bar'; renderPanel(); },
+    closePanel: () => { panelOpen = false; renderPanel(); },
     on: (fn) => { window.addEventListener('physio-loom:change', fn); return () => window.removeEventListener('physio-loom:change', fn); },
 };
 // 酒馆助手风格别名
