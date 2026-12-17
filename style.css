@@ -434,3 +434,9 @@ button:active{transform:scale(.97)}
 .pl-bar.pl-compact .pl-chip{padding:1px 7px;font-size:10.5px}
 #physio-loom-dock{position:fixed}
 .pl-orb-menu .pl-mini{text-align:left;white-space:nowrap}
+/* 优化续：滑杆/按钮/卡片 */
+input[type=range]{height:5px;border-radius:99px;background:rgba(255,255,255,.22);outline:none}
+.pl-expand{width:100%;background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:99px!important;padding:7px!important;font-size:12px;cursor:pointer}
+.pl-part,.pl-act{background:rgba(255,255,255,.11)!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:99px!important;padding:5px 12px!important;font-size:11.5px;cursor:pointer;transition:all .2s}
+.pl-part.on,.pl-act:active{background:linear-gradient(135deg,#d64d70,#a82e4a)!important;color:#fff!important}
+.pl-parts,.pl-actions{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
