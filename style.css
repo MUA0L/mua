@@ -1046,3 +1046,58 @@ input[type=range]{height:5px;border-radius:99px;background:rgba(255,255,255,.22)
 .pl-advance-result{margin:8px 0;padding:10px 12px;border:1px solid rgba(246,193,119,.42);border-radius:16px;background:linear-gradient(150deg,rgba(246,193,119,.16),rgba(232,106,138,.1));color:#fff3df;font-size:12px;line-height:1.65;box-shadow:inset 0 1px 0 rgba(255,255,255,.32)}
 .pl-advance-result::before{content:"☾ ";color:#ffe2ae}
 @media(max-width:560px){.pl-time-controls{display:flex;width:100%}.pl-time-controls .pl-btn{flex:1;padding-left:8px;padding-right:8px}}
+
+/* 手机悬浮窗与面板适配修复 */
+#physio-loom-dock{box-sizing:border-box!important;max-width:calc(100vw - 16px)!important}
+.pl-float{width:54px!important;max-height:calc(100dvh - 16px)!important}
+.pl-float.pl-float-expanded{width:min(448px,calc(100vw - 16px))!important}
+.pl-float.pl-float-collapsed{width:54px!important}
+.pl-float-win{display:flex!important;flex-direction:column!important;width:100%!important;max-width:100%!important;min-width:0!important;max-height:calc(100dvh - 78px)!important}
+.pl-float-body{flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.pl-float-body .pl-bar,.pl-modal-body .pl-bar{width:100%!important;max-width:100%!important;min-width:0!important;overflow:hidden!important}
+.pl-float-win *,.pl-modal *{min-width:0}
+.pl-float-win img,.pl-float-win svg,.pl-modal img,.pl-modal svg{max-width:100%!important;height:auto}
+.pl-head,.pl-head-r,.pl-featured-head,.pl-person-hero{max-width:100%}
+.pl-head{flex-wrap:wrap!important}
+.pl-head-r{flex-wrap:wrap!important;justify-content:flex-end!important}
+.pl-tabs{max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+.pl-tabs::-webkit-scrollbar{display:none}
+.pl-tab{flex:0 0 auto!important;max-width:72vw}
+.pl-chips{max-width:100%}
+.pl-chip{max-width:100%;overflow-wrap:anywhere}
+.pl-kpis,.pl-half-grid,.pl-meters,.pl-viz,.pl-grid,.pl-fields{max-width:100%}
+.pl-kpis>* ,.pl-half-grid>* ,.pl-meters>* ,.pl-viz>* ,.pl-grid>* ,.pl-fields>*{min-width:0!important}
+.pl-ed .pl-row{max-width:100%;flex-wrap:wrap!important}
+.pl-ed input,.pl-ed select,.pl-ed textarea{max-width:100%!important;box-sizing:border-box!important}
+.pl-orb-menu{max-width:calc(100vw - 16px)!important;box-sizing:border-box!important}
+#physio-loom-panel .pl-modal{box-sizing:border-box!important;width:min(880px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important}
+.pl-modal-body{max-height:calc(100dvh - 92px)!important;overflow-x:hidden!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-width:640px){
+  .pl-float{right:8px!important;bottom:calc(76px + env(safe-area-inset-bottom))!important}
+  .pl-float.pl-float-expanded{width:calc(100vw - 16px)!important}
+  .pl-float-win{max-height:calc(100dvh - 78px)!important;border-radius:24px!important}
+  .pl-float-bar{flex-direction:column!important;align-items:stretch!important;gap:7px!important;padding:9px 10px!important}
+  .pl-float-bar>span:first-child{white-space:normal!important;letter-spacing:.12em!important}
+  .pl-float-bar>span:last-child{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;width:100%}
+  .pl-float-bar .pl-mini{width:100%!important;min-width:0!important;padding:6px 3px!important;font-size:11px!important;white-space:normal!important;line-height:1.25!important}
+  .pl-bar{padding:12px 11px 11px!important}
+  .pl-head{gap:7px!important}
+  .pl-title{font-size:15px!important}
+  .pl-head-r{gap:5px!important}
+  .pl-head-r .pl-mini{padding:5px 8px!important;font-size:11px!important}
+  .pl-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .pl-meters{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .pl-viz{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .pl-half-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .pl-grid,.pl-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #physio-loom-panel .pl-modal{left:8px!important;right:8px!important;top:8px!important;transform:none!important;width:auto!important;max-height:calc(100dvh - 16px)!important;border-radius:24px!important}
+  .pl-modal-head{flex-wrap:wrap!important;padding:12px 12px 9px!important}
+  .pl-modal-actions{flex-wrap:wrap!important}
+  .pl-modal-body{padding:10px 10px 14px!important;max-height:calc(100dvh - 104px)!important}
+}
+@media(max-width:390px){
+  .pl-float-bar>span:last-child{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .pl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .pl-meters,.pl-viz,.pl-half-grid,.pl-grid,.pl-fields{grid-template-columns:minmax(0,1fr)!important}
+  .pl-head-r .pl-mini:first-of-type{display:inline-flex!important}
+}
