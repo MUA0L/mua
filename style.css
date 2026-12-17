@@ -440,3 +440,12 @@ input[type=range]{height:5px;border-radius:99px;background:rgba(255,255,255,.22)
 .pl-part,.pl-act{background:rgba(255,255,255,.11)!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:99px!important;padding:5px 12px!important;font-size:11.5px;cursor:pointer;transition:all .2s}
 .pl-part.on,.pl-act:active{background:linear-gradient(135deg,#d64d70,#a82e4a)!important;color:#fff!important}
 .pl-parts,.pl-actions{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+/* 状态图紧松呼吸 */
+.pl-fixed-img img{animation:plImgIn .5s ease}
+@keyframes plImgIn{from{opacity:0;transform:scale(1.05)}to{opacity:1;transform:none}}
+
+/* 状态图点击放大 */
+.pl-fixed-img{cursor:zoom-in}
+#pl-lightbox{position:fixed;inset:0;z-index:99999;background:rgba(10,6,12,.88);backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:zoom-out;animation:plFade .25s ease}
+#pl-lightbox img{max-width:min(92vw,560px);max-height:82vh;border-radius:20px;border:1px solid rgba(255,255,255,.45);box-shadow:0 24px 70px rgba(0,0,0,.65)}
+#pl-lightbox div{color:#f7ecef;font-size:12px;opacity:.9}
