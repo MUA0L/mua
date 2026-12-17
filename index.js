@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v6.0.2 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
+// 人物生理与孕程监测 v6.0.3 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -730,14 +730,14 @@ function summarize(c) {
 
 function summarizeState() {
     const s = getState();
-    const chars = s.order.map(n => s.characters[n]).filter(Boolean);
+    const chars = s.order.map(n => s.characters[n]).filter(c => c && c.type === 'female');
     const lines = [worldSummary(), ...chars.map(summarize)].filter(Boolean);
     return lines.length ? lines.join('\n') : '（暂无追踪角色）';
 }
 function buildInjection() {
     if (!settings.enabled || !settings.inject) return '';
     const s = getState();
-    const chars = s.order.map(n => s.characters[n]).filter(Boolean);
+    const chars = s.order.map(n => s.characters[n]).filter(c => c && c.type === 'female');
     if (!chars.length) return '';
     const lines = [worldSummary(), ...chars.map(summarize)].filter(Boolean);
     return [
@@ -747,7 +747,7 @@ function buildInjection() {
         '固定状态图默认自动出现：接触/插入时显深度与小穴图，事后或今日有记录时显小穴图，含精量大于0才显含精图，确认怀孕且孕周大于0才显怀孕图；回到日常不要用显图字段强行留图。显图深度/显图开发/显图含精/显图怀孕只在确有必要时写显示或隐藏，场景结束后写回自动。',
         '插件的时间推进会统一处理周期、孕周、含精衰减、欲望湿润回落、痕迹余韵清理和场景收束；剧情明确跨时段时如实更新世界时间，不要重复手动扣减同一批数值。时间会让东西消失：精子数小时失活、体内含精逐渐流出排空，痕迹和余韵消退，欲望湿润回落。剧情时间明显推进（隔夜/隔天）时，更新块要把含精量、痕迹、余韵相应调低或清零，不要让旧精液一直挂着。',
         '怀孕后宫颈黏液栓堵住宫口，精液射不进子宫：怀孕角色内射只增加体内含精量，子宫含精量保持不变，插入阶段不得写宫内射精。',
-        '受孕判断由你负责：【受孕概率】只标注在女性角色状态里并推给你判断，男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写受孕风险、怀孕状态、周期或子宫含精量。每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
+        '受孕判断由你负责：【受孕概率】标注在每位女性角色状态里并推给你判断。每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
         ...lines,
         '每楼正文结束后，另起一段输出隐藏更新块（只写本楼发生变化的字段，没有变化可省略整个块）：',
         '<监测更新>',
@@ -885,6 +885,10 @@ function applyUpdateBlock(blockText) {
     const setField = (c, key, raw, deltaSign = 0) => {
         if (!c) return false;
         const cleanKey = String(key || '').trim().replace(/\s+/g, '').replace(/．/g, '.');
+        if (cleanKey === '性别' || cleanKey === 'type') {
+            if (/男|male/i.test(String(raw ?? ''))) { c.type = 'male'; }
+            return false;
+        }
         const path = cleanKey === '阶段' ? resolveStageAlias(raw)
             : (ALIASES[cleanKey] || ALIASES[cleanKey.replace(/^.*[.]/, '')] || cleanKey);
         if (!/^(relation|physio|pregnancy|nsfw|male|parts)\.[\w\u4e00-\u9fff.]+$/.test(path)) return false;
@@ -3939,15 +3943,17 @@ function pregMilestonesHTML(c) {
     }).join('');
     return `<div class="pl-info-card"><div class="pl-sub">孕程里程碑 · 当前 ${w} 周 · 胎儿约${babySize(w)}大小</div><div style="display:grid;gap:3px;margin-top:7px">${rows}</div></div>`;
 }
+// 男性角色不进入面板：面板只显示女性；男性数据保留在档案与注入里
+function panelNames(s) { return s.order.filter(n => s.characters[n] && s.characters[n].type === 'female'); }
 function statusBarHTML() { sanitizeState();
     const s = getState();
-    const names = s.order.filter(n => s.characters[n]);
+    const names = panelNames(s);
     if (!names.length) {
         return `<div class="pl-bar pl-theme-${settings.theme}${settings.compact ? ' pl-compact' : ''}"><div class="pl-head"><div class="pl-title">人物状态</div></div>
-        <div class="pl-empty">还没有追踪角色。点开插件面板添加，或让 AI 在更新块里建档。</div>
+        <div class="pl-empty">还没有女性追踪角色。男性角色不进入面板；点开插件面板添加，或让 AI 在更新块里建档。</div>
         <button type="button" class="pl-btn" data-pl="open-panel" data-name="edit">打开监测面板</button></div>`;
     }
-    if (barTab !== '总览' && !s.characters[barTab]) barTab = '总览';
+    if (barTab !== '总览' && !names.includes(barTab)) barTab = '总览';
     const pregnant = names.filter(n => s.characters[n].type === 'female' && ['疑似怀孕', '已确认怀孕', '孕中'].includes(s.characters[n].pregnancy.status)).length;
     const totalCounts = k => names.reduce((a, n) => a + num(s.characters[n].nsfw?.counts?.[k]), 0);
     const tabs = ['总览', ...names].map(n => {
@@ -4272,7 +4278,7 @@ function renderDock() {
         <label class="pl-orb-menu-opacity"><span>透明度</span><input type="range" min="55" max="100" value="${num(settings.floatOpacity, 96) || 96}" data-pl-range="opacity"><span data-pl-opacity-label>${num(settings.floatOpacity, 96) || 96}%</span></label>
     </div>` : '';
     const orbState = getState();
-    const orbName = orbState.characters[settings.featured] ? settings.featured : orbState.order.find(n => orbState.characters[n]);
+    const orbName = (orbState.characters[settings.featured]?.type === 'female' ? settings.featured : null) || orbState.order.find(n => orbState.characters[n]?.type === 'female');
     const orbChar = orbName ? orbState.characters[orbName] : null;
     const orbBadge = orbChar ? (orbChar.type === 'female' && orbChar.pregnancy.status !== '未孕' && orbChar.pregnancy.status !== '产后'
         ? `${num(orbChar.pregnancy.weeks)}周` : `${Math.round(num(orbChar.relation.affection))}`) : '';
@@ -4302,13 +4308,13 @@ function fieldHTML(c, f) {
 
 function editorHTML() {
     const s = getState();
-    const names = s.order.filter(n => s.characters[n]);
-    if (!activeName || !s.characters[activeName]) activeName = names[0] || null;
+    const names = panelNames(s);
+    if (!activeName || !names.includes(activeName)) activeName = names[0] || null;
     const c = activeName ? s.characters[activeName] : null;
     let html = `<div class="pl-ed">
         <div class="pl-row">
             <input id="pl-new-name" type="text" placeholder="新角色名">
-            <select id="pl-new-type"><option value="female">女方</option><option value="male">男方</option></select>
+            <select id="pl-new-type"><option value="female">女方</option></select>
             <button type="button" class="pl-btn" data-pl="add-char">添加角色</button>
             <button type="button" class="pl-btn pl-btn-ghost" data-pl="scan-chars" ${apiBusyAttr()}>扫描人物</button>
             <button type="button" class="pl-btn pl-btn-ghost" data-pl="backfill" ${apiBusyAttr()}>${backfillButtonLabel()}</button>
@@ -4323,11 +4329,11 @@ function editorHTML() {
             <label class="pl-f"><span>剧情阶段</span><input type="text" value="${esc(s.world.stage)}" data-pl-world="stage"></label>
         </div>
         ${lastAdvanceMsg ? `<div class="pl-advance-result">${esc(lastAdvanceMsg)}</div>` : ''}
-        <div class="pl-row">${names.map(n => `<button type="button" class="pl-tab ${n === activeName ? 'on' : ''}" data-pl="edit-tab" data-name="${esc(n)}"><span class="pl-ava">${esc(n.slice(0, 1))}</span>${esc(n)}</button>`).join('') || '<span class="pl-empty">暂无角色，先添加一个。</span>'}</div>`;
+        <div class="pl-row">${names.map(n => `<button type="button" class="pl-tab ${n === activeName ? 'on' : ''}" data-pl="edit-tab" data-name="${esc(n)}"><span class="pl-ava">${esc(n.slice(0, 1))}</span>${esc(n)}</button>`).join('') || '<span class="pl-empty">暂无女性角色，先添加一个。</span>'}</div>`;
     if (c) {
         html += `<div class="pl-row">
             <label class="pl-check"><input type="checkbox" data-pl-present="${esc(c.name)}" ${c.present ? 'checked' : ''}> 在场</label>
-            <select data-pl-type="${esc(c.name)}"><option value="female" ${c.type === 'female' ? 'selected' : ''}>女方</option><option value="male" ${c.type === 'male' ? 'selected' : ''}>男方</option></select>
+            <span class="pl-empty">女方</span>
             ${c.type === 'female' ? `<button type="button" class="pl-btn" data-pl="roll">怀孕判定（风险${effectiveRisk(c)}%）</button>` : ''}
             <button type="button" class="pl-btn pl-btn-ghost" data-pl="toggle-hidden">${(settings.hiddenChars || []).includes(c.name) ? '在总览显示' : '在总览隐藏'}</button>
             <button type="button" class="pl-btn pl-danger" data-pl="del-char">删除此角色</button>
@@ -4399,7 +4405,7 @@ function editorHTML() {
     </details>
     <details class="pl-sec pl-fold" ${openSecs.has('插件设置') ? 'open' : ''}><summary data-sec="插件设置">插件设置</summary>${settingsHTML()}</details>
     <details class="pl-sec pl-fold"><summary>注入预览（发给AI的内容）</summary><pre class="pl-pre">${esc(buildInjection() || '（未启用注入或暂无角色）')}</pre></details>
-        <details class="pl-sec pl-fold" ${openSecs.has('改档记录') ? 'open' : ''}><summary data-sec="改档记录">改档记录</summary>${s.log.length ? `<div class="pl-timeline">${s.log.slice(0, 20).map(l => `<div><span style="opacity:.65;font-size:10.5px">${esc(new Date(l.t).toLocaleString())}</span><br>${esc(l.text)}</div>`).join('')}</div>` : '<div class="pl-empty">暂无记录</div>'}</details>
+        <details class="pl-sec pl-fold" ${openSecs.has('改档记录') ? 'open' : ''}><summary data-sec="改档记录">改档记录</summary>${s.log.length ? `<div class="pl-timeline">${s.log.filter(l => !s.order.some(n => s.characters[n] && s.characters[n].type !== 'female' && String(l.text).includes(n))).slice(0, 20).map(l => `<div><span style="opacity:.65;font-size:10.5px">${esc(new Date(l.t).toLocaleString())}</span><br>${esc(l.text)}</div>`).join('')}</div>` : '<div class="pl-empty">暂无记录</div>'}</details>
     </div>`;
     return html;
 }
@@ -4440,7 +4446,7 @@ document.addEventListener('click', async (e) => {
     const act = el.dataset.pl;
     e.preventDefault();
     const s = getState();
-    if (act === 'tab') { barTab = el.dataset.name; barExpanded = false; renderPanel(); }
+    if (act === 'tab') { barTab = (el.dataset.name === '总览' || s.characters[el.dataset.name]?.type === 'female') ? el.dataset.name : '总览'; barExpanded = false; renderPanel(); }
     else if (act === 'expand') { barExpanded = !barExpanded; renderPanel(); }
     else if (act === 'person-tab') { personTab = el.dataset.name || 'status'; renderPanel(); }
     else if (act === 'toggle-tools') { toolsOpen = !toolsOpen; renderDock(); }
@@ -4493,6 +4499,7 @@ document.addEventListener('click', async (e) => {
             return;
         }
         s.characters[name] = newCharacter(name, type); s.order.push(name); logEvent(`手动建档：${name}`);
+        if (type === 'male') { barTab = '总览'; refresh(); notifyToast(`「${name}」已建档，男性角色不进入面板`, '孕程监测', 'info'); return; }
         activeName = name; barTab = name; refresh();
     }
     else if (act === 'rename-char') {
@@ -4565,7 +4572,7 @@ document.addEventListener('click', async (e) => {
             .then(r => { showFloatNum(`⟳ +${r?.applied ?? 0}`); globalThis.toastr?.success?.(`已刷新：更新 ${r?.applied ?? 0} 项`, '刷新状态'); })
             .catch(e => globalThis.toastr?.error?.(e.message, '刷新状态'));
     }
-    else if (act === 'featured') { settings.featured = el.dataset.name; saveSettingsDebounced(); barTab = '总览'; renderPanel(); }
+    else if (act === 'featured') { if (s.characters[el.dataset.name]?.type !== 'female') return; settings.featured = el.dataset.name; saveSettingsDebounced(); barTab = '总览'; renderPanel(); }
     else if (act === 'overview-view') { settings.overviewView = el.dataset.name; saveSettingsDebounced(); renderPanel(); }
     else if (act === 'avatar-hue') { const c = s.characters[activeName]; if (c) { c.avatarHue = num(el.dataset.name); refresh(); } }
     else if (act === 'api-cancel') {
@@ -4977,7 +4984,7 @@ async function scanCharactersSmart() {
         body: JSON.stringify({
             model: cfg.model, temperature: 0,
             messages: [
-                { role: 'system', content: '扫描全部聊天历史楼层，列出里面出现的所有成年角色（不要用户本人，不要旁白/系统，不要只被提及一次的路人）。同一人的全名、昵称、称呼要合并成一条。只输出 JSON 数组，格式 [{"name":"沈念念","type":"female","aliases":["念念","沈小姐"]},{"name":"沈清晏","type":"male","aliases":[]}]，type 只能 female 或 male，不要解释。' },
+                { role: 'system', content: '扫描全部聊天历史楼层，列出里面出现的所有成年女性角色（不要男性，不要用户本人，不要旁白/系统，不要只被提及一次的路人）。同一人的全名、昵称、称呼要合并成一条。只输出 JSON 数组，格式 [{"name":"沈念念","type":"female","aliases":["念念","沈小姐"]},{"name":"沈清晏","type":"female","aliases":[]}]，type 只能 female 或 male，不要解释。' },
                 { role: 'user', content: recent },
             ],
         }),
@@ -4988,9 +4995,11 @@ async function scanCharactersSmart() {
         const s = getState();
         const found = [];
         const merged = [];
-        JSON.parse(mm[0]).forEach(item => {
+        let items; try { items = JSON.parse(mm[0]); } catch { throw new Error('副 API 返回的角色列表不是合法 JSON'); }
+        (Array.isArray(items) ? items : []).forEach(item => {
             const name = String(typeof item === 'string' ? item : item?.name || '').trim();
             if (!name || name === '总览' || name.length > 20) return;
+            if (item?.type === 'male') return; // 男性不加入面板，不建档
             const aliases = Array.isArray(item?.aliases) ? item.aliases : [];
             let c = findCharacter(s, name) || aliases.map(a => findCharacter(s, a)).find(Boolean);
             if (!c) {
@@ -5169,7 +5178,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '6.0.2',
+    version: '6.0.3',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
@@ -5177,6 +5186,7 @@ const PhysioLoomAPI = {
         return c ? JSON.parse(JSON.stringify(c)) : null;
     },
     addCharacter: (name, type = 'female') => {
+        if (type === 'male') return null; // 男性不加入面板
         const c = apiEnsureCharacter(name, type);
         if (!c) return null;
         saveState(); renderPanel(); notifyChange('api', { name });
