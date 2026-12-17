@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.5.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.6.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -690,7 +690,16 @@ function sanitizeState() {
             c.physio.risk = clamp(num(c.physio.risk), 0, 100);
             c.nsfw.semenBody = Math.max(0, num(c.nsfw.semenBody));
             c.nsfw.semenUterus = Math.max(0, num(c.nsfw.semenUterus));
-            if (c.pregnancy.status === '未孕') { c.pregnancy.weeks = 0; }
+            if (c.pregnancy.status === '未孕') { c.pregnancy.weeks = 0; c.pregnancy.days = 0; c.pregnancy.belly = 0; }
+            c.pregnancy.weeks = Math.max(0, num(c.pregnancy.weeks));
+            c.pregnancy.days = clamp(num(c.pregnancy.days), 0, 6);
+            const cl = Math.max(20, num(c.physio.cycleLength, 28));
+            c.physio.cycleLength = cl;
+            c.physio.cycleDay = ((Math.max(1, num(c.physio.cycleDay, 1)) - 1) % cl) + 1;
+            ['desire', 'pleasure', 'sensitivity', 'wetness'].forEach(k => c.nsfw[k] = clamp(num(c.nsfw[k]), 0, 100));
+            c.nsfw.depth = Math.max(0, num(c.nsfw.depth));
+            c.nsfw.openIndex = clamp(num(c.nsfw.openIndex, 1), 1, 5);
+            COUNT_KEYS.forEach(k => { if (c.nsfw.counts) c.nsfw.counts[k] = Math.max(0, num(c.nsfw.counts[k])); });
         }
         c.relation.affection = clamp(num(c.relation.affection), -100, 100);
     });
@@ -699,7 +708,7 @@ function statusBarHTML() { sanitizeState();
     const s = getState();
     const names = s.order.filter(n => s.characters[n]);
     if (!names.length) {
-        return `<div class="pl-bar pl-theme-${settings.theme}"><div class="pl-head"><div class="pl-title">人物状态</div></div>
+        return `<div class="pl-bar pl-theme-${settings.theme}${settings.compact ? ' pl-compact' : ''}"><div class="pl-head"><div class="pl-title">人物状态</div></div>
         <div class="pl-empty">还没有追踪角色。点开插件面板添加，或让 AI 在更新块里建档。</div>
         <button type="button" class="pl-btn" data-pl="open-panel" data-name="edit">打开监测面板</button></div>`;
     }
@@ -766,7 +775,7 @@ function statusBarHTML() { sanitizeState();
         }
     }
     const where = [s.world.time, s.world.place, s.world.stage].filter(Boolean).join(' · ');
-    return `<div class="pl-bar pl-theme-${settings.theme}">
+    return `<div class="pl-bar pl-theme-${settings.theme}${settings.compact ? ' pl-compact' : ''}">
         <div class="pl-head"><div class="pl-title">人物状态</div>
         <div class="pl-head-r">${where ? `<div class="pl-where">${esc(where)}</div>` : ''}
         <button type="button" class="pl-mini" data-pl="theme">主题·${themeName()}</button>
@@ -785,8 +794,18 @@ function applyFloatPos(dock) {
 }
 function makeDraggable(dock) {
     applyFloatPos(dock);
-    let start = null, moved = false;
+    let start = null, moved = false, longTimer = null;
     dock.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.pl-float-orb')) {
+            clearTimeout(longTimer);
+            longTimer = setTimeout(() => {
+                if (moved) return;
+                orbMenuOpen = !orbMenuOpen;
+                dock.dataset.justLongPressed = '1';
+                setTimeout(() => delete dock.dataset.justLongPressed, 400);
+                renderDock();
+            }, 520);
+        }
         if (e.target.closest('button') && !e.target.closest('.pl-float-orb')) return;
         if (!e.target.closest('.pl-float-bar') && !e.target.closest('.pl-float-orb')) return;
         const r = dock.getBoundingClientRect();
@@ -797,13 +816,14 @@ function makeDraggable(dock) {
     dock.addEventListener('pointermove', (e) => {
         if (!start) return;
         const dx = e.clientX - start.x, dy = e.clientY - start.y;
-        if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+        if (Math.abs(dx) + Math.abs(dy) > 6) { moved = true; clearTimeout(longTimer); }
         if (!moved) return;
         dock.style.left = Math.max(0, Math.min(innerWidth - 60, start.left + dx)) + 'px';
         dock.style.top = Math.max(0, Math.min(innerHeight - 60, start.top + dy)) + 'px';
         dock.style.right = 'auto'; dock.style.bottom = 'auto';
     });
     dock.addEventListener('pointerup', (e) => {
+        clearTimeout(longTimer);
         if (!start) return;
         if (moved) {
             const r = dock.getBoundingClientRect();
@@ -816,6 +836,17 @@ function makeDraggable(dock) {
         start = null;
     });
 }
+let orbMenuOpen = false;
+function showFloatNum(text, color = '#8fe3a8') {
+    const dock = document.getElementById('physio-loom-dock');
+    if (!dock) return;
+    const el = document.createElement('span');
+    el.className = 'pl-float-num';
+    el.textContent = text;
+    el.style.cssText = `right:6px;top:-8px;color:${color};font-size:13px;text-shadow:0 1px 6px rgba(0,0,0,.55);z-index:5`;
+    dock.appendChild(el);
+    setTimeout(() => el.remove(), 1450);
+}
 function renderDock() {
     let dock = document.getElementById('physio-loom-dock');
     if (!settings.enabled || !settings.showDock) { dock?.remove(); return; }
@@ -827,10 +858,16 @@ function renderDock() {
         makeDraggable(dock);
     }
     applyFloatPos(dock);
-    dock.innerHTML = `<button type="button" class="pl-float-orb" data-pl="dock" title="${dockCollapsed ? '展开人物状态' : '收起人物状态'}">态</button>`
+    const orbMenu = orbMenuOpen ? `<div class="pl-orb-menu" style="position:absolute;right:0;top:54px;display:flex;flex-direction:column;gap:5px;padding:8px;border-radius:16px;background:rgba(38,20,28,.88);border:1px solid rgba(255,255,255,.35);box-shadow:0 12px 32px rgba(0,0,0,.4);backdrop-filter:blur(14px);z-index:6;min-width:118px">
+        <button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button>
+        <button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button>
+        <button type="button" class="pl-mini" data-pl="backfill">补全状态</button>
+        <button type="button" class="pl-mini" data-pl="reset-floor">重置楼层</button>
+        <button type="button" class="pl-mini" data-pl="toggle-compact">${settings.compact ? '退出紧凑' : '紧凑模式'}</button></div>` : '';
+    dock.innerHTML = orbMenu + `<button type="button" class="pl-float-orb" data-pl="dock" title="${dockCollapsed ? '展开人物状态（长按出菜单）' : '收起人物状态（长按出菜单）'}">态</button>`
         + (dockCollapsed ? '' : `<div class="pl-float-win"><div class="pl-float-bar">
             <span>人物状态 · 悬浮窗</span>
-            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button><button type="button" class="pl-mini" data-pl="reset-floor">重置楼层</button><button type="button" class="pl-mini" data-pl="undo">撤销</button></span></div>
+            <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status">⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars">扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill">补全状态</button><button type="button" class="pl-mini" data-pl="reset-floor">重置楼层</button><button type="button" class="pl-mini" data-pl="undo">撤销</button><button type="button" class="pl-mini ${settings.compact ? 'on' : ''}" data-pl="toggle-compact" title="紧凑模式">${settings.compact ? '紧凑✓' : '紧凑'}</button></span></div>
             <div class="pl-float-body">${statusBarHTML()}</div></div>`);
 }
 
@@ -924,7 +961,7 @@ function editorHTML() {
         <div id="pl-api-out" class="pl-log">${esc(lastApiMsg || '脚本调用：PhysioLoom.setVariable(\'伊丽丝\',\'好感\',90) · 斜杠命令 /physio-set 伊丽丝 好感 90')}</div>
     </details>
     <details class="pl-sec pl-fold"><summary>注入预览（发给AI的内容）</summary><pre class="pl-pre">${esc(buildInjection() || '（未启用注入或暂无角色）')}</pre></details>
-        <details class="pl-sec pl-fold" ${openSecs.has('改档记录') ? 'open' : ''}><summary data-sec="改档记录">改档记录</summary>${s.log.slice(0, 20).map(l => `<div class="pl-log">${esc(new Date(l.t).toLocaleString())} · ${esc(l.text)}</div>`).join('') || '<div class="pl-empty">暂无记录</div>'}</details>
+        <details class="pl-sec pl-fold" ${openSecs.has('改档记录') ? 'open' : ''}><summary data-sec="改档记录">改档记录</summary>${s.log.length ? `<div class="pl-timeline">${s.log.slice(0, 20).map(l => `<div><span style="opacity:.65;font-size:10.5px">${esc(new Date(l.t).toLocaleString())}</span><br>${esc(l.text)}</div>`).join('')}</div>` : '<div class="pl-empty">暂无记录</div>'}</details>
     </div>`;
     return html;
 }
@@ -968,7 +1005,8 @@ document.addEventListener('click', async (e) => {
     if (act === 'tab') { barTab = el.dataset.name; barExpanded = false; renderPanel(); }
     else if (act === 'expand') { barExpanded = !barExpanded; renderPanel(); }
     else if (act === 'part') { barPart = el.dataset.name; renderPanel(); }
-    else if (act === 'dock') { if (document.getElementById('physio-loom-dock')?.dataset.justDragged) return; dockCollapsed = !dockCollapsed; renderDock(); }
+    else if (act === 'dock') { const d = document.getElementById('physio-loom-dock'); if (d?.dataset.justDragged || d?.dataset.justLongPressed) return; if (orbMenuOpen) { orbMenuOpen = false; renderDock(); return; } dockCollapsed = !dockCollapsed; renderDock(); }
+    else if (act === 'toggle-compact') { settings.compact = !settings.compact; orbMenuOpen = false; saveSettingsDebounced(); renderPanel(); globalThis.toastr?.info?.(settings.compact ? '紧凑模式开' : '紧凑模式关', '人物状态'); }
     else if (act === 'theme') {
         const i = THEMES.findIndex(t => t.id === settings.theme);
         settings.theme = THEMES[(i + 1) % THEMES.length].id;
@@ -1020,8 +1058,9 @@ document.addEventListener('click', async (e) => {
     }
     else if (act === 'refresh-status') {
         globalThis.toastr?.info?.('副 API 读取最新楼层中…', '刷新状态');
+        orbMenuOpen = false; renderDock();
         runApiVariableUpdate('只根据最新一楼剧情增量更新状态', 1)
-            .then(r => globalThis.toastr?.success?.(`已刷新：更新 ${r?.applied ?? 0} 项`, '刷新状态'))
+            .then(r => { showFloatNum(`⟳ +${r?.applied ?? 0}`); globalThis.toastr?.success?.(`已刷新：更新 ${r?.applied ?? 0} 项`, '刷新状态'); })
             .catch(e => globalThis.toastr?.error?.(e.message, '刷新状态'));
     }
     else if (act === 'featured') { settings.featured = el.dataset.name; saveSettingsDebounced(); barTab = '总览'; renderPanel(); }
@@ -1365,7 +1404,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.5.0',
+    version: '1.6.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
