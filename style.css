@@ -377,7 +377,7 @@ button:active{transform:scale(.97)}
 .pl-theme-gold{--pl-accent:#e0a458}
 .pl-log{font-size:11px;opacity:.85;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.16)}
 /* 紧凑模式 */
-.pl-compact .pl-bar{padding:8px 11px 10px!important}
+.pl-bar.pl-compact{padding:8px 11px 10px!important}
 .pl-compact .pl-meters{gap:6px 12px;margin:6px 0}
 .pl-compact .pl-chips{margin:5px 0}
 /* 事件时间线 */
@@ -425,3 +425,12 @@ button:active{transform:scale(.97)}
 /* 最终美化：卡片层次 */
 .pl-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 30px rgba(0,0,0,.32)}
 .pl-empty{text-align:center;opacity:.75;padding:18px 10px;font-size:12px}
+
+/* 紧凑模式真正生效 + 长按菜单 + 飘字定位 */
+.pl-bar.pl-compact .pl-tabs{margin-bottom:6px}
+.pl-bar.pl-compact .pl-tab{padding:3px 8px;font-size:11px}
+.pl-bar.pl-compact .pl-meters{gap:5px 12px;margin:5px 0}
+.pl-bar.pl-compact .pl-chips{margin:4px 0}
+.pl-bar.pl-compact .pl-chip{padding:1px 7px;font-size:10.5px}
+#physio-loom-dock{position:fixed}
+.pl-orb-menu .pl-mini{text-align:left;white-space:nowrap}
