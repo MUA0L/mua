@@ -449,3 +449,18 @@ input[type=range]{height:5px;border-radius:99px;background:rgba(255,255,255,.22)
 #pl-lightbox{position:fixed;inset:0;z-index:99999;background:rgba(10,6,12,.88);backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:zoom-out;animation:plFade .25s ease}
 #pl-lightbox img{max-width:min(92vw,560px);max-height:82vh;border-radius:20px;border:1px solid rgba(255,255,255,.45);box-shadow:0 24px 70px rgba(0,0,0,.65)}
 #pl-lightbox div{color:#f7ecef;font-size:12px;opacity:.9}
+
+/* 悬浮球角标定位 */
+.pl-float-orb{position:relative;overflow:visible}
+
+/* 副 API 任务条：运行状态、取消、补全断点 */
+.pl-api-task{position:relative;display:flex;align-items:center;gap:9px;margin:8px 10px;padding:9px 11px 12px;border-radius:15px;background:linear-gradient(135deg,rgba(214,77,112,.24),rgba(246,193,119,.14));border:1px solid rgba(255,255,255,.34);color:#f7ecef;font-size:12px;overflow:hidden}
+.pl-api-task small{display:block;margin-top:2px;font-size:10.5px;line-height:1.45;opacity:.78}
+.pl-api-resume{background:linear-gradient(135deg,rgba(246,193,119,.2),rgba(255,255,255,.08))}
+.pl-api-spinner{width:17px;height:17px;flex:none;border-radius:50%;border:2.5px solid rgba(255,255,255,.28);border-top-color:#fff;animation:plApiSpin .8s linear infinite}
+.pl-api-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.16);overflow:hidden}
+.pl-api-progress i{display:block;width:38%;height:100%;border-radius:99px;background:linear-gradient(90deg,#e86a8a,#f6c177);animation:plApiProgress 1.25s ease-in-out infinite}
+.pl-btn:disabled,.pl-mini:disabled{cursor:not-allowed!important;filter:saturate(.55)}
+@keyframes plApiSpin{to{transform:rotate(360deg)}}
+@keyframes plApiProgress{0%{transform:translateX(-110%)}55%{transform:translateX(105%)}100%{transform:translateX(275%)}}
+
