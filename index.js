@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.10.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.11.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -152,7 +152,7 @@ function pregAxis(c) {
     const w = num(c.pregnancy.weeks);
     if (!w) return '';
     const pct = Math.min(100, w / 40 * 100);
-    return `<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:10px;opacity:.78"><span>孕程 ${w}/40周 · 胎儿约${babySize(w)}大小</span><span>${esc(pregnancyStage(c))}</span></div><div style="height:7px;border-radius:99px;background:rgba(0,0,0,.32);margin-top:4px;overflow:hidden"><div style="height:100%;width:${pct}%;border-radius:99px;background:linear-gradient(90deg,#e86a8a,#f6c177);box-shadow:0 0 10px rgba(246,193,119,.7)"></div></div><div style="display:flex;justify-content:space-between;font-size:9px;opacity:.65;margin-top:3px"><span>孕早期</span><span>孕中期</span><span>孕晚期</span><span>预产期</span></div></div>`;
+    return `<div class="pl-preg-axis"><div class="pl-preg-axis-head"><span>孕程 ${w}/40周 · 胎儿约${babySize(w)}大小</span><span>${esc(pregnancyStage(c))}</span></div><div class="pl-preg-axis-track"><div class="pl-preg-axis-fill" style="width:${pct}%"></div><i style="left:${pct}%"></i></div><div class="pl-preg-axis-labels"><span>孕早期</span><span>孕中期</span><span>孕晚期</span><span>预产期</span></div></div>`;
 }
 let trendReplayIdx = -1;
 let diaryFavOnly = false;
@@ -161,7 +161,7 @@ function trendReplay(name) {
     const pts = (st.trend || []).map(x => x.v?.[name]).filter(v => typeof v === 'number');
     if (pts.length < 3) return '';
     const idx = trendReplayIdx >= 0 && trendReplayIdx < pts.length ? trendReplayIdx : pts.length - 1;
-    return `<div style="margin-top:8px;display:flex;align-items:center;gap:9px"><span style="font-size:10px;opacity:.75">回放</span><input type="range" min="0" max="${pts.length - 1}" value="${idx}" data-pl-range="trend" style="flex:1;accent-color:#e86a8a"><span style="font-size:11px;font-weight:700">${pts[idx]}</span></div>`;
+    return `<div class="pl-trend-replay"><span>回放</span><input type="range" min="0" max="${pts.length - 1}" value="${idx}" data-pl-range="trend"><b>${pts[idx]}</b></div>`;
 }
 function trendSVG(name) {
     const st = getState();
@@ -171,7 +171,8 @@ function trendSVG(name) {
     const X = i => 6 + i * (W - 12) / (pts.length - 1);
     const Y = v => H - 6 - (v - min) / Math.max(1, max - min) * (H - 12);
     const line = pts.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
-    return `<div style="margin-top:10px"><div style="font-size:10px;opacity:.75;margin-bottom:3px">好感走势 · ${pts[0]} → ${pts[pts.length - 1]}</div><svg viewBox="0 0 ${W} ${H}" style="width:100%"><polyline points="${line}" fill="none" stroke="#e86a8a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(pts.length - 1)}" cy="${Y(pts[pts.length - 1])}" r="3.6" fill="#fff" stroke="#e86a8a" stroke-width="2"/></svg></div>`;
+    const area = `${X(0)},${H - 3} ${line} ${X(pts.length - 1)},${H - 3}`;
+    return `<div class="pl-trend-card"><div class="pl-trend-head"><span>好感走势</span><b>${pts[0]} → ${pts[pts.length - 1]}</b></div><svg viewBox="0 0 ${W} ${H}" class="pl-trend-svg"><defs><linearGradient id="plTrendArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e86a8a" stop-opacity=".42"/><stop offset="1" stop-color="#f6c177" stop-opacity="0"/></linearGradient><linearGradient id="plTrendLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f2a0b5"/><stop offset=".58" stop-color="#e05276"/><stop offset="1" stop-color="#f6c177"/></linearGradient></defs><path d="M6 ${H / 2} H${W - 6}" stroke="rgba(255,255,255,.13)" stroke-dasharray="3 5"/><polygon points="${area}" fill="url(#plTrendArea)"/><polyline points="${line}" fill="none" stroke="url(#plTrendLine)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(pts.length - 1)}" cy="${Y(pts[pts.length - 1])}" r="6" fill="rgba(232,106,138,.25)"/><circle cx="${X(pts.length - 1)}" cy="${Y(pts[pts.length - 1])}" r="3.6" fill="#fff" stroke="#e86a8a" stroke-width="2"/></svg></div>`;
 }
 function recordDiary() {
     const st = getState();
@@ -463,6 +464,67 @@ function advanceWorldTime(text) {
     }
     return value;
 }
+function advanceWorldTimeBy(text, days) {
+    const value = String(text || '').trim();
+    const amount = Math.max(0, num(days));
+    if (!value || !amount) return value;
+    const date = parseWorldDate(value);
+    if (date) {
+        const clock = value.match(/(\d{1,2})[:：](\d{2})/);
+        const base = new Date(date.getTime());
+        if (clock) base.setUTCHours(Math.min(23, Number(clock[1])), Math.min(59, Number(clock[2])), 0, 0);
+        const next = new Date(base.getTime() + amount * 86400000);
+        const dateText = formatWorldDate(next);
+        if (!clock && Number.isInteger(amount)) return value.replace(/(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?/, dateText);
+        const hh = String(next.getUTCHours()).padStart(2, '0');
+        const mm = String(next.getUTCMinutes()).padStart(2, '0');
+        if (clock) return value
+            .replace(/(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?/, dateText)
+            .replace(/\d{1,2}[:：]\d{2}/, `${hh}:${mm}`);
+        return `${dateText} ${hh}:${mm}`;
+    }
+    const dayMatch = value.match(/第\s*(\d+)\s*天/);
+    if (dayMatch) {
+        const periods = [['深夜', 23], ['夜晚', 21], ['晚上', 20], ['傍晚', 18], ['黄昏', 18], ['下午', 15], ['中午', 12], ['上午', 9], ['早晨', 6], ['清晨', 6]];
+        const found = periods.find(([label]) => value.includes(label));
+        if (amount >= 1) {
+            return value.replace(/第\s*\d+\s*天/, `第${Number(dayMatch[1]) + Math.floor(amount)}天`)
+                .replace(/深夜|夜晚|晚上|傍晚|黄昏|下午|中午|上午|早晨|清晨/g, '早晨');
+        }
+        const startHour = found ? found[1] : 8;
+        const totalHour = startHour + amount * 24;
+        const addDays = Math.floor(totalHour / 24);
+        const hour = totalHour % 24;
+        const label = hour < 5 ? '深夜' : hour < 9 ? '早晨' : hour < 12 ? '上午' : hour < 14 ? '中午' : hour < 18 ? '下午' : hour < 20 ? '傍晚' : hour < 23 ? '夜晚' : '深夜';
+        let next = value.replace(/第\s*\d+\s*天/, `第${Number(dayMatch[1]) + addDays}天`);
+        next = found ? next.replace(found[0], label) : `${next} ${label}`;
+        return next;
+    }
+    return value;
+}
+function cyclePhaseFor(day, len) {
+    const length = Math.max(20, num(len, 28) || 28);
+    const d = Math.max(1, Math.min(length, num(day, 1)));
+    const ov = length - 14;
+    return d <= 5 ? '经期'
+        : Math.abs(d - ov) <= 2 ? '排卵期'
+        : d < ov - 2 ? '卵泡期'
+        : d >= length - 2 ? '经前期' : '黄体期';
+}
+function conceptionRiskBaseline(c) {
+    if (!c || c.type !== 'female' || isPregnant(c) || c.pregnancy.status === '产后') return 0;
+    if (['不孕', '无周期'].includes(c.physio.cyclePhase) || c.physio.constitution === '不孕') return 0;
+    const phaseBase = { '经期': 4, '卵泡期': 12, '排卵期': 42, '黄体期': 10, '经前期': 7 }[c.physio.cyclePhase] ?? 10;
+    const constitutionFactor = { '易孕': 1.35, '难孕': 0.45, '敏感体质': 1.1, '特殊体质': 1.2 }[c.physio.constitution] ?? 1;
+    const contraception = String(c.physio.contraception || '无');
+    const contraceptionFactor = /结扎/.test(contraception) ? 0.01
+        : /节育器|上环|避孕环/.test(contraception) ? 0.04
+        : /避孕药|短效|长效/.test(contraception) ? 0.08
+        : /安全套|避孕套/.test(contraception) ? 0.18
+        : /体外/.test(contraception) ? 0.45
+        : /安全期/.test(contraception) ? 0.65 : 1;
+    return clamp(Math.round(phaseBase * constitutionFactor * contraceptionFactor), 0, 95);
+}
 function worldSummary() {
     const w = getState().world || {};
     const parts = [w.time && `时间:${cleanText(w.time)}`, w.place && `地点:${cleanText(w.place)}`, w.stage && `剧情阶段:${cleanText(w.stage)}`].filter(Boolean);
@@ -573,7 +635,7 @@ function summarize(c) {
         else parts.push(`孕程:未孕 累计生育${g.births}`);
         if (settings.nsfw) {
             parts.push(`欲望${n.desire}/愉悦${n.pleasure}/敏感${n.sensitivity}/湿润${n.wetness} 意愿:${n.willingness}`);
-            parts.push(`体内含精${n.semenBody}ml 子宫含精${n.semenUterus}ml/${n.cavity || 200}ml 深度${n.depth}cm(${depthStage(n.depth)}) 阶段:${n.stage} 宫位:${n.position} 有效穴长${n.vaginaEffective}cm 宫口:${n.cervix} 开宫${n.openIndex}`);
+            const scene = sceneState(c); parts.push(`体内含精${n.semenBody}ml 子宫含精${n.semenUterus}ml/${n.cavity || 200}ml 深度${scene.active ? effectiveDepth(c, scene) : 0}cm(${scene.contact ? '磨穴口' : scene.inserted ? depthStage(effectiveDepth(c, scene)) : '未进入'}) 阶段:${n.stage} 宫位:${n.position} 有效穴长${n.vaginaEffective}cm 宫口:${n.cervix} 开宫${n.openIndex}`);
             if (n.markStyle !== '无') parts.push(`淫纹:${n.markStyle} Lv${n.markLevel}`);
             const dev = DEVELOP_KEYS.map(k => `${k}${n.develop[k]}`).join('/');
             parts.push(`开发:${dev}`);
@@ -601,7 +663,8 @@ function buildInjection() {
         '<人物生理与孕程监测>',
         '以下是当前追踪状态，正文须与之一致，不得无故改动数值；变化须有剧情依据，单次数值变化一般不超过5。怀孕须有征兆并经检测确认，不因内射自动判定。仅适用于成年角色。',
         '小穴状态随剧情变紧变松：正在插入或今日多次会更松，休息没做会收紧恢复；状态图由插件按开发值+插入+今日次数自动定档，你只需如实更新插入深度、阶段和计数。',
-        '时间会让东西消失：精子数小时失活、体内含精逐渐流出排空，痕迹和余韵消退，欲望湿润回落。剧情时间明显推进（隔夜/隔天）时，更新块要把含精量、痕迹、余韵相应调低或清零，不要让旧精液一直挂着。',
+        '固定状态图默认自动出现：接触/插入时显深度与小穴图，事后或今日有记录时显小穴图，含精量大于0才显含精图，确认怀孕且孕周大于0才显怀孕图；回到日常不要用显图字段强行留图。显图深度/显图开发/显图含精/显图怀孕只在确有必要时写显示或隐藏，场景结束后写回自动。',
+        '插件的时间推进会统一处理周期、孕周、含精衰减、欲望湿润回落、痕迹余韵清理和场景收束；剧情明确跨时段时如实更新世界时间，不要重复手动扣减同一批数值。时间会让东西消失：精子数小时失活、体内含精逐渐流出排空，痕迹和余韵消退，欲望湿润回落。剧情时间明显推进（隔夜/隔天）时，更新块要把含精量、痕迹、余韵相应调低或清零，不要让旧精液一直挂着。',
         '怀孕后宫颈黏液栓堵住宫口，精液射不进子宫：怀孕角色内射只增加体内含精量，子宫含精量保持不变，插入阶段不得写宫内射精。',
         '受孕判断由你负责：每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
         ...lines,
@@ -620,7 +683,7 @@ function buildInjection() {
         '子宫含精量ml = 45',
         '计数.内射+ = 1',
         '</监测更新>',
-        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下，剧情时间地点变化时更新）。角色间关系写在 [关系.甲->乙] 下，字段为关系/好感/备注。人物可用字段：关系阶段/心情/好感/信任/亲密/占有欲/顺从/堕落/心声/当前事件；周期阶段/周期天数/受孕风险/体质/避孕措施/子宫状态/卵巢状态/余韵/痕迹；怀孕状态/孕周/怀孕天数/胎儿数量/预产期/知情度/孕吐/胎动/腹围cm/泌乳/产检；欲望/愉悦/敏感度/湿润度/主观意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/插入阶段/宫位/基础穴长cm/实时有效穴长cm/宫腔容积ml/宫口状态/开宫指数/淫纹样式/淫纹等级；计数.交配/内射/高潮/口交/肛交/吞精/多人（用 字段+ = n 表示累加）。',
+        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下，剧情时间地点变化时更新）。角色间关系写在 [关系.甲->乙] 下，字段为关系/好感/备注。人物可用字段：关系阶段/心情/好感/信任/亲密/占有欲/顺从/堕落/心声/当前事件；周期阶段/周期天数/受孕风险/体质/避孕措施/子宫状态/卵巢状态/余韵/痕迹；怀孕状态/孕周/怀孕天数/胎儿数量/预产期/知情度/孕吐/胎动/腹围cm/泌乳/产检；欲望/愉悦/敏感度/湿润度/主观意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/插入阶段/宫位/基础穴长cm/实时有效穴长cm/宫腔容积ml/宫口状态/开宫指数/淫纹样式/淫纹等级/显图深度/显图开发/显图含精/显图怀孕；计数.交配/内射/高潮/口交/肛交/吞精/多人（用 字段+ = n 表示累加）。',
         '</人物生理与孕程监测>',
     ].join('\n');
 }
@@ -824,13 +887,10 @@ function applyUpdateBlock(blockText) {
                     const len = Math.max(20, num(c.physio.cycleLength, 28) || 28);
                     const day = Math.max(1, Math.min(len, num(c.physio.cycleDay, 1)));
                     const ov = len - 14;
-                    c.physio.cyclePhase = day <= 5 ? '经期'
-                        : Math.abs(day - ov) <= 2 ? '排卵期'
-                        : day < ov - 2 ? '卵泡期'
-                        : day >= len - 2 ? '经前期' : '黄体期';
+                    c.physio.cyclePhase = cyclePhaseFor(day, len);
                 }
             }
-            if (paths.has('nsfw.stage') && !paths.has('nsfw.depth')
+            if (paths.has('nsfw.stage')
                 && /未进入|退出|抽出|事后|结束/.test(String(c.nsfw.stage || ''))) {
                 c.nsfw.depth = 0;
             } else if (paths.has('nsfw.depth') && !paths.has('nsfw.stage')) {
@@ -877,33 +937,97 @@ function processMessage(messageId) {
 }
 
 // ---------- 动作 ----------
-function advanceDay() {
+let lastAdvanceMsg = '';
+function advanceTime(days = 1) {
+    const amount = clamp(num(days, 1), 0.01, 90);
+    const wholeDays = Math.floor(amount);
     const s = getState();
-    if (s.world?.time) s.world.time = advanceWorldTime(s.world.time);
+    snapshotForUndo();
+    const beforeWorld = s.world?.time || '';
+    if (s.world?.time) s.world.time = advanceWorldTimeBy(s.world.time, amount);
+    const changes = [];
+    if (beforeWorld && s.world.time !== beforeWorld) changes.push(`世界时间 ${beforeWorld} → ${s.world.time}`);
+    const decay = (value, dailyFactor) => {
+        const next = Math.round(num(value) * Math.pow(dailyFactor, amount));
+        return next < 1 ? 0 : next;
+    };
+    const milestones = [[4, '确认怀孕'], [8, '孕早期检查'], [12, '进入孕中期'], [16, '胎动初现'], [20, '孕肚明显'], [28, '进入孕晚期'], [37, '足月'], [40, '预产期']];
     s.order.forEach(name => {
         const c = s.characters[name]; if (!c) return;
         if (c.type === 'female') {
-            c.physio.cycleDay = num(c.physio.cycleDay) + 1;
-            const len = num(c.physio.cycleLength, 28) || 28;
-            if (c.physio.cycleDay > len) c.physio.cycleDay = 1;
-            if (c.pregnancy.status !== '未孕' && c.pregnancy.status !== '产后') {
-                if (num(c.pregnancy.days) < num(c.pregnancy.weeks) * 7) c.pregnancy.days = num(c.pregnancy.weeks) * 7;
-                c.pregnancy.days = num(c.pregnancy.days) + 1;
-                c.pregnancy.weeks = Math.floor(c.pregnancy.days / 7);
+            const scene = sceneState(c);
+            if (isPregnant(c)) {
+                const beforeWeeks = Math.max(0, num(c.pregnancy.weeks));
+                const totalDays = beforeWeeks * 7 + clamp(num(c.pregnancy.days), 0, 6) + wholeDays;
+                c.pregnancy.weeks = Math.floor(totalDays / 7);
+                c.pregnancy.days = totalDays % 7;
+                c.physio.cyclePhase = '妊娠';
+                c.physio.fertile = '';
+                c.physio.risk = 0;
+                if (wholeDays && c.pregnancy.weeks !== beforeWeeks) {
+                    changes.push(`${name} 孕周 ${beforeWeeks} → ${c.pregnancy.weeks}周`);
+                    milestones.filter(([w]) => beforeWeeks < w && c.pregnancy.weeks >= w)
+                        .forEach(([, label]) => changes.push(`${name} 达成孕程里程碑「${label}」`));
+                }
+                if (wholeDays && num(c.pregnancy.belly) > 0 && c.pregnancy.weeks >= 12) {
+                    c.pregnancy.belly = Math.min(115, Math.round((num(c.pregnancy.belly) + wholeDays * 0.35) * 10) / 10);
+                }
+            } else if (c.pregnancy.status === '产后') {
+                c.physio.cyclePhase = '产后';
+                c.physio.fertile = '';
+                c.physio.risk = 0;
+            } else if (wholeDays && !['不孕', '无周期'].includes(c.physio.cyclePhase)) {
+                const len = Math.max(20, num(c.physio.cycleLength, 28) || 28);
+                const beforeDay = Math.max(1, num(c.physio.cycleDay, 1));
+                const beforePhase = c.physio.cyclePhase;
+                c.physio.cycleLength = len;
+                c.physio.cycleDay = ((beforeDay - 1 + wholeDays) % len) + 1;
+                c.physio.cyclePhase = cyclePhaseFor(c.physio.cycleDay, len);
+                c.physio.fertile = '';
+                if (c.physio.cyclePhase !== beforePhase) changes.push(`${name} 周期 ${beforePhase} → ${c.physio.cyclePhase}（第${c.physio.cycleDay}天）`);
             }
-            c.nsfw.semenBody = Math.round(num(c.nsfw.semenBody) * 0.2);
-            c.nsfw.semenUterus = Math.round(num(c.nsfw.semenUterus) * 0.5);
-            c.nsfw.desire = Math.max(0, Math.round(num(c.nsfw.desire) * 0.6));
-            c.nsfw.wetness = Math.max(0, Math.round(num(c.nsfw.wetness) * 0.4));
-            c.physio.risk = Math.max(0, Math.round(num(c.physio.risk) * 0.7));
-            if (c.physio.traces) c.physio.traces = '';
-            if (c.physio.afterglow) c.physio.afterglow = '';
+            if (!isPregnant(c) && c.pregnancy.status !== '产后') {
+                const baseline = conceptionRiskBaseline(c);
+                const weight = 1 - Math.exp(-amount / 2);
+                c.physio.risk = clamp(Math.round(num(c.physio.risk) * Math.pow(0.7, amount) * (1 - weight) + baseline * weight), 0, 100);
+            }
+            const beforeBody = num(c.nsfw.semenBody), beforeUterus = num(c.nsfw.semenUterus);
+            c.nsfw.semenBody = decay(c.nsfw.semenBody, 0.2);
+            c.nsfw.semenUterus = decay(c.nsfw.semenUterus, 0.5);
+            c.nsfw.semenLast = decay(c.nsfw.semenLast, 0.2);
+            if (beforeBody || beforeUterus) changes.push(`${name} 含精 体内${beforeBody}→${c.nsfw.semenBody}ml / 子宫${beforeUterus}→${c.nsfw.semenUterus}ml`);
+            c.nsfw.desire = decay(c.nsfw.desire, 0.6);
+            c.nsfw.wetness = decay(c.nsfw.wetness, 0.4);
+            c.nsfw.pleasure = decay(c.nsfw.pleasure, 0.45);
+            c.nsfw.sensitivity = decay(c.nsfw.sensitivity, 0.85);
+            if (amount >= 0.25 && scene.active) {
+                c.nsfw.stage = '退出闭合';
+                c.nsfw.depth = 0;
+                changes.push(`${name} 场景结束，插入阶段收束为退出闭合`);
+            }
+            if (amount >= 1) {
+                c.nsfw.cervix = '闭合';
+                c.physio.traces = '';
+                c.physio.afterglow = '';
+            } else if (/张开|下沉/.test(String(c.nsfw.cervix || ''))) {
+                c.nsfw.cervix = '微张松软';
+            }
+            c.nsfw.openIndex = Math.max(1, Math.ceil(clamp(c.nsfw.openIndex, 1, 5) - amount));
+            if (isPregnant(c)) c.nsfw.openIndex = 1;
+        } else {
+            c.male.pleasure = decay(c.male.pleasure, 0.35);
+            c.male.edging = Math.max(0, Math.floor(num(c.male.edging) * Math.pow(0.4, amount)));
+            if (amount >= 1) c.male.phase = '常态';
         }
-        COUNT_KEYS.forEach(k => { if (c.nsfw) c.nsfw.today[k] = 0; });
+        if (amount >= 1 && c.nsfw) COUNT_KEYS.forEach(k => { c.nsfw.today[k] = 0; });
     });
-    logEvent('推进一天：周期+1、今日计数清零、含精量衰减');
+    const label = amount < 1 ? `推进${Math.round(amount * 24)}小时` : `推进${amount}天`;
+    lastAdvanceMsg = `${label}完成${changes.length ? '：' + changes.slice(0, 8).join('；') : '，状态已按时间衰减'}${changes.length > 8 ? `；另有${changes.length - 8}项变化` : ''}。可点撤销恢复。`;
+    logEvent(lastAdvanceMsg);
     saveState(); renderPanel();
+    return { days: amount, worldTime: s.world?.time || '', changes, message: lastAdvanceMsg };
 }
+function advanceDay() { return advanceTime(1); }
 
 function pregnancyRoll(c) {
     if (c.pregnancy.status !== '未孕') { globalThis.toastr?.info?.(`${c.name} 已是${c.pregnancy.status}，不重复判定`, '孕程监测'); return; }
@@ -930,70 +1054,199 @@ let dockCollapsed = false;
 
 function meter(label, value, max = 100) {
     const pct = Math.max(0, Math.min(100, (num(value) / max) * 100));
-    return `<div class="pl-meter"><div class="pl-lab"><span>${esc(label)}</span><b>${esc(value)}</b></div><div class="pl-track"><div class="pl-fill" style="width:${pct}%"></div></div></div>`;
+    const level = pct >= 75 ? 'high' : pct >= 42 ? 'mid' : 'low';
+    return `<div class="pl-meter pl-meter-${level}"><div class="pl-lab"><span>${esc(label)}</span><b class="pl-meter-value">${esc(value)}</b></div><div class="pl-track"><div class="pl-fill" style="width:${pct}%"><i></i></div></div></div>`;
 }
 function chip(label, value) {
     if (value === '' || value === undefined || value === null) return '';
-    return `<span class="pl-chip">${esc(label)} <b>${esc(value)}</b></span>`;
+    const key = String(label || '');
+    const tone = /孕|胎儿|倒计时|预产期|泌乳|腹围/.test(key) ? 'gold'
+        : /周期|可孕|体质|避孕|子宫|卵巢/.test(key) ? 'mint'
+        : /关系|与|知情|心情|事件/.test(key) ? 'violet'
+        : /风险|含精|深度|宫口|开宫|淫纹|计数|交配|内射|高潮|口交|肛交|吞精|多人/.test(key) ? 'rose' : 'plain';
+    return `<span class="pl-chip pl-chip-${tone}"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
 }
 
-// ---------- 子宫图 + 插入轨（参考 GVU 的液面容器与波浪轨，图形原创） ----------
+// ---------- 场景状态：固定图与子宫图共用同一套判断 ----------
+function normalizeImgFlag(v) {
+    const text = String(v ?? '').trim();
+    if (/^(显示|显|开|开启|是|true|1|show|on)$/i.test(text)) return '显示';
+    if (/^(隐藏|藏|关|关闭|否|false|0|hide|off)$/i.test(text)) return '隐藏';
+    return '自动';
+}
+function isPregnant(c) {
+    return c?.type === 'female' && c.pregnancy?.status !== '未孕' && c.pregnancy?.status !== '产后';
+}
+function meaningfulTrace(v) {
+    const text = String(v || '').trim();
+    return !!text && !/^(无|没有|已清理|已消退|消退|恢复正常|正常)$/.test(text);
+}
+function sceneState(c) {
+    const n = c?.nsfw || {};
+    const stage = String(n.stage || '').trim();
+    const depth = Math.max(0, num(n.depth));
+    const withdrawn = /未进入|退出|抽出|事后|结束|日常|已离开/.test(stage);
+    const insertedStage = /破处|通道内|穹窿|抵触宫颈|开拓宫颈|初入宫腔|宫环锁合|宫内射精|半入|全入|深顶|入宫|插入中/.test(stage);
+    const contactStage = /磨穴|抵穴|穴口外|穴口|前戏|龟头抵/.test(stage);
+    const inserted = !withdrawn && (insertedStage || depth > 0);
+    const contact = !withdrawn && !inserted && contactStage;
+    const todaySex = Math.max(0, num(n.today?.['交配']));
+    const todayCreampie = Math.max(0, num(n.today?.['内射']));
+    const recent = todaySex > 0 || todayCreampie > 0
+        || meaningfulTrace(c?.physio?.afterglow) || meaningfulTrace(c?.physio?.traces)
+        || /破处|插入|内射|事后|余韵|缠绵|亲密后/.test(String(c?.relation?.event || ''));
+    return {
+        stage, depth, withdrawn, inserted, contact,
+        active: inserted || contact,
+        recent,
+        daily: !inserted && !contact && !recent,
+        todaySex, todayCreampie,
+        pregnant: isPregnant(c),
+        pregWeeks: isPregnant(c) ? Math.max(0, num(c.pregnancy.weeks)) : 0,
+    };
+}
+function semenState(c) {
+    const n = c?.nsfw || {};
+    const body = Math.max(0, num(n.semenBody));
+    const uterus = Math.max(0, num(n.semenUterus));
+    const cavity = num(n.cavity) > 0 ? clamp(n.cavity, 60, 400) : 200;
+    const score = Math.max(body / 150, uterus / cavity);
+    return {
+        body, uterus, cavity, score,
+        total: Math.max(body, uterus),
+        ratio: Math.max(0, Math.min(1, uterus / cavity)),
+        tier: score < 0.34 ? 0 : score < 0.75 ? 1 : 2,
+    };
+}
+function effectiveDepth(c, scene = sceneState(c)) {
+    if (!scene.active) return 0;
+    if (scene.contact) return 0;
+    const stageFloor = /开拓宫颈|初入宫腔|宫环锁合|宫内射精|深顶|入宫/.test(scene.stage) ? 15
+        : /抵触宫颈|穹窿|全入/.test(scene.stage) ? 12
+        : /通道内|半入/.test(scene.stage) ? 6
+        : /破处/.test(scene.stage) ? 3 : 0;
+    return Math.max(scene.depth, stageFloor);
+}
+
+// ---------- 子宫图 + 插入轨（变量驱动示意图） ----------
 let vizUid = 0;
 function uterusSVG(c) {
     const P = palette();
     const n = c.nsfw, g = c.pregnancy;
+    const scene = sceneState(c);
+    const semen = semenState(c);
     vizUid += 1;
     const uid = vizUid;
-    const cap = num(n.cavity) > 0 ? num(n.cavity) : 200;
-    const ratio = Math.max(0, Math.min(1, num(n.semenUterus) / cap));
-    const pregWeeks = g.status !== '未孕' && g.status !== '产后' ? num(g.weeks) : 0;
-    const bulge = 1 + Math.min(0.55, pregWeeks / 60) + ratio * 0.12; // 孕周/含精让宫体膨起
-    const cx = 110, topY = 34, cervixY = 126;
-    const halfW = 34 * bulge;
-    const bodyPath = `M ${cx} ${topY} C ${cx + halfW} ${topY + 2}, ${cx + halfW + 6} ${topY + 34}, ${cx + 16} ${cervixY - 18} C ${cx + 9} ${cervixY - 6}, ${cx + 7} ${cervixY}, ${cx + 6} ${cervixY + 8} L ${cx - 6} ${cervixY + 8} C ${cx - 7} ${cervixY}, ${cx - 9} ${cervixY - 6}, ${cx - 16} ${cervixY - 18} C ${cx - halfW - 6} ${topY + 34}, ${cx - halfW} ${topY + 2}, ${cx} ${topY} Z`;
-    const liquidY = cervixY - ratio * (cervixY - topY - 8);
-    const openW = 1.5 + clamp(n.openIndex, 1, 5) * 1.6; // 开宫指数 -> 宫颈口宽度
-    const depth = num(n.depth);
-    const tipY = Math.max(66, 186 - depth * 4.4); // 插入尖端位置
-    const pouring = n.stage === '宫内射精';
-    const locked = ['初入宫腔', '宫环锁合'].includes(n.stage);
-    const dripping = ratio > 0 && ['退出闭合', '未进入'].includes(n.stage);
-    const tilt = n.position === '前倾' ? -7 : n.position === '后倾' ? 7 : 0;
-    const fetus = pregWeeks > 0 ? `<circle cx="${cx}" cy="${topY + 42}" r="${Math.min(20, 4 + pregWeeks * 0.45)}" fill="#f6cdd6"/><text x="${cx}" y="${topY + 46}" text-anchor="middle" font-size="9" fill="#7a2c46">${pregWeeks}周</text>` : '';
-    return `<div class="pl-viz-box">
-    <div class="pl-viz-t">子宫图 · ${esc(n.position)} · 开宫 ${esc(n.openIndex)}${pouring ? ' · 宫内注入中' : locked ? ' · 宫环锁合' : dripping ? ' · 缓溢留精' : ''}</div>
-    <svg viewBox="0 0 220 196" class="pl-viz-svg" role="img" aria-label="子宫含精液面图"><ellipse cx="110" cy="92" rx="88" ry="80" fill="rgba(232,106,138,.14)"/>
+    const ratio = semen.ratio;
+    const bodyRatio = Math.max(0, Math.min(1, semen.body / 160));
+    const pregWeeks = scene.pregWeeks;
+    const growth = Math.max(0, Math.min(1, pregWeeks / 40));
+    const cx = 110;
+    const topY = 38 - growth * 14 - ratio * 3;
+    const cervixY = 128 + growth * 4;
+    const halfW = 34 + growth * 24 + ratio * 5;
+    const neckW = 7 + growth * 2;
+    const bodyPath = `M ${cx} ${topY} C ${cx + halfW} ${topY + 2}, ${cx + halfW + 7} ${topY + 36}, ${cx + 17} ${cervixY - 18} C ${cx + 10} ${cervixY - 7}, ${cx + neckW} ${cervixY}, ${cx + neckW - 1} ${cervixY + 9} L ${cx - neckW + 1} ${cervixY + 9} C ${cx - neckW} ${cervixY}, ${cx - 10} ${cervixY - 7}, ${cx - 17} ${cervixY - 18} C ${cx - halfW - 7} ${topY + 36}, ${cx - halfW} ${topY + 2}, ${cx} ${topY} Z`;
+    const liquidY = cervixY - 3 - Math.sqrt(ratio) * Math.max(28, cervixY - topY - 20);
+    const pouring = scene.inserted && /宫内射精/.test(scene.stage);
+    const locked = scene.inserted && /初入宫腔|宫环锁合/.test(scene.stage);
+    const cervixText = String(n.cervix || '');
+    let openScore = clamp(n.openIndex, 1, 5);
+    if (/闭合/.test(cervixText)) openScore -= 1;
+    if (/微张|松软/.test(cervixText)) openScore += 0.5;
+    if (/张开|下沉/.test(cervixText)) openScore += 1.4;
+    if (/锁合/.test(cervixText) || locked || pouring) openScore += 1.8;
+    if (scene.pregnant && !pouring) openScore = Math.min(openScore, 1.15); // 黏液栓封口
+    const openW = 1.1 + clamp(openScore, 0.4, 6.5) * 1.35;
+    const effDepth = effectiveDepth(c, scene);
+    let tipY = 0;
+    if (scene.contact) tipY = 184;
+    else if (scene.inserted) {
+        tipY = 178 - Math.min(effDepth, 15) / 15 * 48;
+        if (/穹窿/.test(scene.stage)) tipY = Math.min(tipY, 138);
+        if (/抵触宫颈/.test(scene.stage)) tipY = Math.min(tipY, 132);
+        if (/开拓宫颈/.test(scene.stage)) tipY = Math.min(tipY, 126);
+        if (/初入宫腔/.test(scene.stage)) tipY = Math.min(tipY, 116);
+        if (/宫环锁合/.test(scene.stage)) tipY = Math.min(tipY, 112);
+        if (pouring) tipY = Math.min(tipY, 108);
+    }
+    const tipW = 7 + Math.min(effDepth, 15) * 0.14;
+    const dripping = !scene.active && (semen.body > 0 || semen.uterus > 0);
+    const tilt = n.position === '前倾' ? -6 : n.position === '后倾' ? 6 : 0;
+    const fertile = !scene.pregnant && (/排卵/.test(String(c.physio.cyclePhase || '')) || /可孕窗口/.test(fertileHint(c)));
+    const dominantLeft = Math.max(1, num(c.physio.cycleDay, 1)) % 2 === 1;
+    const ovary = (side) => {
+        const x = cx + side * 84, y = topY + 42;
+        const dominant = fertile && ((side < 0) === dominantLeft);
+        const corpus = scene.pregnant && ((side < 0) === dominantLeft);
+        return `<g class="${dominant ? 'pl-ovary-fertile' : ''}">
+          ${dominant ? `<circle cx="${x}" cy="${y}" r="17" fill="rgba(246,193,119,.22)"/>` : ''}
+          <ellipse cx="${x}" cy="${y}" rx="12" ry="8.5" fill="#e8a0ae" stroke="#c45d74"/>
+          <circle cx="${x - 4}" cy="${y - 2}" r="${dominant ? 3.4 : 2.2}" fill="${dominant || corpus ? '#ffe2ae' : '#f6cdd6'}"/>
+          <circle cx="${x + 4}" cy="${y + 2}" r="2" fill="#f6cdd6"/>
+          ${corpus ? `<circle cx="${x + 3}" cy="${y - 3}" r="3" fill="#f6c177"/>` : ''}
+        </g>`;
+    };
+    const bubbleCount = ratio <= 0 ? 0 : Math.max(2, Math.round(ratio * 8));
+    const bubbles = Array.from({ length: bubbleCount }, (_, i) => {
+        const x = cx - 28 + ((i * 17) % 57);
+        const y = Math.min(cervixY - 8, liquidY + 10 + ((i * 13) % Math.max(12, cervixY - liquidY - 12)));
+        return `<circle class="pl-uterus-bubble" cx="${x}" cy="${y}" r="${1.6 + (i % 3) * 0.7}" fill="rgba(255,255,255,.78)" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`;
+    }).join('');
+    const fetusSize = 7 + growth * 25;
+    const fetusY = topY + 34 + growth * 30;
+    const fetus = pregWeeks >= 4 ? `<g class="pl-fetus">
+          <path d="M ${cx + halfW - 12} ${topY + 18} C ${cx + halfW - 2} ${topY + 38}, ${cx + halfW - 8} ${topY + 58}, ${cx + halfW - 20} ${topY + 70}" fill="none" stroke="#f0b7c4" stroke-width="${5 + growth * 4}" stroke-linecap="round" opacity=".82"/>
+          <path d="M ${cx + halfW - 18} ${topY + 44} Q ${cx + 24} ${fetusY + 8}, ${cx + 8} ${fetusY + 4}" fill="none" stroke="#ffd9e4" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="4 3"/>
+          <ellipse cx="${cx - 2}" cy="${fetusY + 8}" rx="${fetusSize * 0.72}" ry="${fetusSize}" fill="#f6cdd6" stroke="#d98a9c" transform="rotate(-18 ${cx - 2} ${fetusY + 8})"/>
+          <circle cx="${cx - fetusSize * 0.42}" cy="${fetusY - fetusSize * 0.48}" r="${Math.max(4, fetusSize * 0.42)}" fill="#f9dbe2" stroke="#d98a9c"/>
+          ${pregWeeks >= 12 ? `<text x="${cx}" y="${fetusY + 12}" text-anchor="middle" font-size="9" font-weight="700" fill="#7a2c46">${pregWeeks}周</text>` : ''}
+        </g>` : '';
+    const sceneLabel = pouring ? '宫内注入中' : locked ? '宫环锁合' : scene.inserted ? '插入中' : scene.contact ? '穴口接触' : scene.pregnant ? `${pregWeeks}周 · 黏液栓封口` : dripping ? '缓溢留精' : '日常';
+    return `<div class="pl-viz-box pl-uterus-box">
+    <div class="pl-viz-t">子宫图 · ${esc(n.position)} · 开宫 ${esc(n.openIndex)} · ${sceneLabel}</div>
+    <svg viewBox="0 0 220 204" class="pl-viz-svg pl-uterus-svg" role="img" aria-label="子宫状态示意图">
+      <title>子宫图：${esc(n.position)}，开宫${esc(n.openIndex)}，${sceneLabel}</title>
+      <ellipse cx="110" cy="96" rx="90" ry="84" fill="rgba(232,106,138,.13)"/>
       <defs>
         <clipPath id="pl-womb-${uid}"><path d="${bodyPath}"/></clipPath>
+        <clipPath id="pl-canal-${uid}"><path d="M ${cx - 14} ${cervixY + 2} C ${cx - 16} 154, ${cx - 15} 174, ${cx - 16} 196 L ${cx + 16} 196 C ${cx + 15} 174, ${cx + 16} 154, ${cx + 14} ${cervixY + 2} Z"/></clipPath>
         <linearGradient id="pl-liq-${uid}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#fbfbfb"/><stop offset="1" stop-color="#ededed"/>
+          <stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#fbfbfb"/><stop offset="1" stop-color="#e7e7e7"/>
         </linearGradient>
         <linearGradient id="pl-wall-${uid}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#eda7b4"/><stop offset="0.55" stop-color="#d97b8c"/><stop offset="1" stop-color="#b94f68"/>
+          <stop offset="0" stop-color="${scene.pregnant ? '#f0b7c4' : '#eda7b4'}"/><stop offset="0.55" stop-color="#d97b8c"/><stop offset="1" stop-color="#b94f68"/>
         </linearGradient>
+        <radialGradient id="pl-glow-${uid}"><stop offset="0" stop-color="rgba(255,183,203,.34)"/><stop offset="1" stop-color="rgba(255,183,203,0)"/></radialGradient>
       </defs>
+      <ellipse cx="${cx}" cy="${(topY + cervixY) / 2}" rx="${halfW + 34}" ry="${(cervixY - topY) / 2 + 24}" fill="url(#pl-glow-${uid})"/>
       <g transform="rotate(${tilt} ${cx} ${cervixY})">
-        <path d="M ${cx - halfW + 4} ${topY + 12} C ${cx - 62} ${topY - 4}, ${cx - 78} ${topY + 16}, ${cx - 82} ${topY + 34}" fill="none" stroke="#d97b8c" stroke-width="5" stroke-linecap="round"/>
-        <path d="M ${cx + halfW - 4} ${topY + 12} C ${cx + 62} ${topY - 4}, ${cx + 78} ${topY + 16}, ${cx + 82} ${topY + 34}" fill="none" stroke="#d97b8c" stroke-width="5" stroke-linecap="round"/>
-        <ellipse cx="${cx - 84}" cy="${topY + 42}" rx="11" ry="8" fill="#e8a0ae" stroke="#c45d74"/>
-        <ellipse cx="${cx + 84}" cy="${topY + 42}" rx="11" ry="8" fill="#e8a0ae" stroke="#c45d74"/>
+        <path d="M ${cx - halfW + 5} ${topY + 12} C ${cx - 60} ${topY - 5}, ${cx - 76} ${topY + 15}, ${cx - 82} ${topY + 34}" fill="none" stroke="#d97b8c" stroke-width="5" stroke-linecap="round"/>
+        <path d="M ${cx + halfW - 5} ${topY + 12} C ${cx + 60} ${topY - 5}, ${cx + 76} ${topY + 15}, ${cx + 82} ${topY + 34}" fill="none" stroke="#d97b8c" stroke-width="5" stroke-linecap="round"/>
+        ${ovary(-1)}${ovary(1)}
         <path d="${bodyPath}" fill="url(#pl-wall-${uid})" stroke="#a84a5f" stroke-width="2.4"/>
         <g clip-path="url(#pl-womb-${uid})">
-          <path d="${bodyPath}" transform="translate(${cx} 84) scale(0.74 0.82) translate(${-cx} -84)" fill="#8e3049" opacity="0.55"/>
-          ${ratio > 0 ? `<path d="M ${cx - 60} ${liquidY} Q ${cx - 30} ${liquidY - 5}, ${cx} ${liquidY} T ${cx + 60} ${liquidY} L ${cx + 60} ${cervixY + 12} L ${cx - 60} ${cervixY + 12} Z" fill="url(#pl-liq-${uid})" stroke="#d8d8d8" stroke-width="1" opacity="0.97">
-            <animate attributeName="d" dur="2.6s" repeatCount="indefinite" values="M ${cx - 60} ${liquidY} Q ${cx - 30} ${liquidY - 5}, ${cx} ${liquidY} T ${cx + 60} ${liquidY} L ${cx + 60} ${cervixY + 12} L ${cx - 60} ${cervixY + 12} Z;M ${cx - 60} ${liquidY} Q ${cx - 30} ${liquidY + 4}, ${cx} ${liquidY} T ${cx + 60} ${liquidY} L ${cx + 60} ${cervixY + 12} L ${cx - 60} ${cervixY + 12} Z;M ${cx - 60} ${liquidY} Q ${cx - 30} ${liquidY - 5}, ${cx} ${liquidY} T ${cx + 60} ${liquidY} L ${cx + 60} ${cervixY + 12} L ${cx - 60} ${cervixY + 12} Z"/></path>` : ''}
-          ${ratio > 0 ? `<path d="M ${cx - 42} ${liquidY - 1} Q ${cx - 20} ${liquidY - 6}, ${cx} ${liquidY - 1} T ${cx + 42} ${liquidY - 1}" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.95"/>` : ''}
+          <path d="${bodyPath}" transform="translate(${cx} 84) scale(${0.74 + growth * 0.08} ${0.82 + growth * 0.06}) translate(${-cx} -84)" fill="#8e3049" opacity="${0.5 - growth * 0.12}"/>
+          ${ratio > 0 ? `<g class="pl-uterus-wave"><path d="M ${cx - 72} ${liquidY} Q ${cx - 48} ${liquidY - 5}, ${cx - 24} ${liquidY} T ${cx + 24} ${liquidY} T ${cx + 72} ${liquidY} L ${cx + 72} ${cervixY + 14} L ${cx - 72} ${cervixY + 14} Z" fill="url(#pl-liq-${uid})" stroke="#d8d8d8" stroke-width="1" opacity="0.97"/></g>
+          <path d="M ${cx - 42} ${liquidY - 1} Q ${cx - 20} ${liquidY - 6}, ${cx} ${liquidY - 1} T ${cx + 42} ${liquidY - 1}" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.95"/>${bubbles}` : ''}
           ${fetus}
         </g>
         <path d="${bodyPath}" fill="none" stroke="#8e3a4e" stroke-width="1.2"/>
+        <rect x="${cx - openW}" y="${cervixY - 2}" width="${openW * 2}" height="17" rx="${openW}" fill="#6e2438"/>
+        ${scene.pregnant ? `<ellipse cx="${cx}" cy="${cervixY + 6}" rx="${Math.max(3.2, openW + 1.2)}" ry="5.5" fill="#f6c177" stroke="#d99a45" opacity=".94"/>` : ''}
+        ${locked ? `<ellipse cx="${cx}" cy="${cervixY + 7}" rx="15" ry="8" fill="none" stroke="#ffd9e4" stroke-width="2.4" opacity=".9"/>` : ''}
       </g>
-      <path d="M ${cx - 13} ${cervixY + 4} C ${cx - 15} 152, ${cx - 14} 170, ${cx - 15} 190 M ${cx + 13} ${cervixY + 4} C ${cx + 15} 152, ${cx + 14} 170, ${cx + 15} 190" fill="none" stroke="#d97b8c" stroke-width="2.6" stroke-linecap="round"/>
-      <rect x="${cx - openW}" y="${cervixY - 2}" width="${openW * 2}" height="16" rx="${openW}" fill="#6e2438"/>
-      ${depth > 0 ? `<path d="M ${cx - 8} 196 L ${cx - 8} ${tipY + 12} Q ${cx - 8} ${tipY}, ${cx} ${tipY} Q ${cx + 8} ${tipY}, ${cx + 8} ${tipY + 12} L ${cx + 8} 196 Z" fill="#eab28e" stroke="#c98a5e" stroke-width="1.2"/>` : ''}
-      ${dripping ? `<circle cx="${cx}" cy="168" r="3" fill="#ffffff"><animate attributeName="cy" values="150;188" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>` : ''}
-      <text x="${cx}" y="14" text-anchor="middle" font-size="11" fill="${P.text}">宫内 ${esc(n.semenUterus)} / ${cap} ml（${Math.round(ratio * 100)}%）</text>
+      <path d="M ${cx - 13} ${cervixY + 4} C ${cx - 15} 154, ${cx - 14} 174, ${cx - 15} 196 M ${cx + 13} ${cervixY + 4} C ${cx + 15} 154, ${cx + 14} 174, ${cx + 15} 196" fill="none" stroke="#d97b8c" stroke-width="2.6" stroke-linecap="round"/>
+      <g clip-path="url(#pl-canal-${uid})">
+        ${semen.body > 0 ? `<path d="M ${cx - 18} ${188 - bodyRatio * 34} Q ${cx} ${180 - bodyRatio * 34}, ${cx + 18} ${188 - bodyRatio * 34} L ${cx + 18} 198 L ${cx - 18} 198 Z" fill="rgba(255,255,255,.88)"/>` : ''}
+      </g>
+      ${tipY ? `<path d="M ${cx - tipW} 202 L ${cx - tipW} ${tipY + 12} Q ${cx - tipW} ${tipY}, ${cx} ${tipY} Q ${cx + tipW} ${tipY}, ${cx + tipW} ${tipY + 12} L ${cx + tipW} 202 Z" fill="#eab28e" stroke="#c98a5e" stroke-width="1.2"/>` : ''}
+      ${pouring ? `<path class="pl-uterus-stream" d="M ${cx} ${tipY + 2} C ${cx - 3} ${(tipY + liquidY) / 2}, ${cx + 3} ${(tipY + liquidY) / 2}, ${cx} ${Math.max(tipY + 8, liquidY + 3)}" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-dasharray="5 5" opacity=".96"/>` : ''}
+      ${dripping ? `<circle class="pl-uterus-drip" cx="${cx}" cy="154" r="3" fill="#ffffff"/>` : ''}
+      <text x="${cx}" y="14" text-anchor="middle" font-size="11" fill="${P.text}">宫内 ${esc(semen.uterus)} / ${semen.cavity} ml（${Math.round(ratio * 100)}%）</text>
+      ${semen.body > 0 ? `<text x="${cx + 34}" y="188" font-size="9" fill="${P.muted}">体内 ${esc(semen.body)}ml</text>` : ''}
     </svg>
-    <div class="pl-chips">${chip('子宫状态', c.physio.uterus || n.stage)}${chip('特质', n.trait)}${chip('处女', n.virgin)}</div>
+    <div class="pl-chips pl-uterus-chips">${chip('子宫含精', semen.uterus + 'ml')}${chip('体内含精', semen.body + 'ml')}${chip('宫口', n.cervix)}${chip('开宫', n.openIndex)}${scene.pregnant ? chip('孕周', pregWeeks + '周') : chip('周期', c.physio.cyclePhase)}${chip('特质', n.trait)}</div>
     </div>`;
 }
 
@@ -1004,23 +1257,24 @@ function depthRailSVG(c) {
     const male = s.order.map(x => s.characters[x]).find(x => x && x.type === 'male');
     const maleLen = male ? num(male.male.current) : 0;
     const eff = num(n.vaginaEffective) || num(n.vaginaBase) || 14;
-    const depth = num(n.depth);
+    const scene = sceneState(c);
+    const depth = effectiveDepth(c, scene);
     const maxCm = Math.max(18, eff + 2, depth + 1, maleLen + 1);
     const X = cm => 34 + (cm / maxCm) * 452;
     const nodes = [[0, '穴口'], [4, 'G点'], [8, '穹窿'], [12, '宫口'], [15, '宫内']];
     const wave = `M 34 30 Q 90 14, 147 30 T 260 30 T 373 30 T 486 30`;
     const pct = Math.max(0, Math.min(1, depth / maxCm));
     return `<div class="pl-viz-box">
-    <div class="pl-viz-t">插入轨 · ${esc(n.stage)} · 深度 ${esc(depth)}cm（${depthStage(depth)}）${maleLen ? ` · 男方 ${maleLen}cm` : ''} · 有效穴长 ${eff}cm</div>
+    <div class="pl-viz-t">插入轨 · ${esc(n.stage)} · 深度 ${esc(scene.active ? depth : 0)}cm（${scene.contact ? '磨穴口' : scene.inserted ? depthStage(depth) : '未进入'}）${maleLen ? ` · 男方 ${maleLen}cm` : ''} · 有效穴长 ${eff}cm</div>
     <svg viewBox="0 0 520 78" class="pl-viz-svg" role="img" aria-label="插入深度轨">
       <path d="${wave}" fill="none" stroke="${P.soft}" stroke-width="7" stroke-linecap="round"/>
       <path d="${wave}" fill="none" stroke="${P.accent}" stroke-width="3.4" stroke-linecap="round" pathLength="100" stroke-dasharray="${pct * 100} 100" style="filter:drop-shadow(0 0 6px rgba(255,140,170,.8))"/>
       <line x1="${X(eff)}" y1="10" x2="${X(eff)}" y2="50" stroke="${P.gold}" stroke-width="1.6" stroke-dasharray="4 3"/>
       <text x="${X(eff)}" y="8" text-anchor="middle" font-size="9" fill="${P.gold}">穴长上限</text>
       ${maleLen ? `<line x1="${X(maleLen)}" y1="16" x2="${X(maleLen)}" y2="46" stroke="${P.blue}" stroke-width="1.6"/><text x="${X(maleLen)}" y="60" text-anchor="middle" font-size="9" fill="${P.blue}">男方长度</text>` : ''}
-      ${nodes.map(([cm, label]) => `<circle cx="${X(cm)}" cy="30" r="${depth >= cm ? 5 : 3.6}" fill="${depth >= cm ? '#ffd9e4' : 'rgba(255,255,255,.35)'}" stroke="${P.accent}"/><text x="${X(cm)}" y="72" text-anchor="middle" font-size="10" fill="${P.muted}">${label}</text><text x="${X(cm)}" y="58" text-anchor="middle" font-size="8" fill="rgba(220,179,194,.75)">${cm}cm</text>`).join('')}
-      <circle cx="${X(depth)}" cy="30" r="8" fill="none" stroke="${P.on}" stroke-width="2"><animate attributeName="r" values="6;10;6" dur="1.8s" repeatCount="indefinite"/></circle>
-      <circle cx="${X(depth)}" cy="30" r="4" fill="${P.on}"/>
+      ${nodes.map(([cm, label]) => `<circle cx="${X(cm)}" cy="30" r="${scene.active && depth >= cm ? 5 : 3.6}" fill="${scene.active && depth >= cm ? '#ffd9e4' : 'rgba(255,255,255,.35)'}" stroke="${P.accent}"/><text x="${X(cm)}" y="72" text-anchor="middle" font-size="10" fill="${P.muted}">${label}</text><text x="${X(cm)}" y="58" text-anchor="middle" font-size="8" fill="rgba(220,179,194,.75)">${cm}cm</text>`).join('')}
+      ${scene.active ? `<circle cx="${X(depth)}" cy="30" r="8" fill="none" stroke="${P.on}" stroke-width="2"><animate attributeName="r" values="6;10;6" dur="1.8s" repeatCount="indefinite"/></circle>
+      <circle cx="${X(depth)}" cy="30" r="4" fill="${P.on}"/>` : ''}
     </svg></div>`;
 }
 
@@ -1038,94 +1292,121 @@ const ASSET_BASE_UNUSED = (() => {
     catch { return '/scripts/extensions/third-party/physio-loom/assets/'; }
 })();
 const DEPTH_IMAGES = ['磨穴口', '插入一点', '半入', '全入', '深顶'];
-const PREG_IMAGES = ['未孕', '孕中期', '孕晚期·泌乳'];
+const PREG_IMAGES = ['孕早期·未显怀', '孕中期', '孕晚期'];
 const SEMEN_IMAGES = ['少量含精', '中量含精', '大量溢出'];
 const DEVELOP_IMAGES = ['处女膜完整', '破裂流血', '紧小闭合', '被撑开', '张开合不拢', '深张见底'];
-function depthImageIndex(c) {
-    const cm = num(c.nsfw.depth);
-    if (cm > 0) return cm <= 3 ? 1 : cm <= 8 ? 2 : cm <= 12 ? 3 : 4;
-    // 优先按角色卡/剧情定的插入阶段，其次才按深度 cm
-    const stage = String(c.nsfw.stage || '');
-    if (/深顶|入宫|宫内|顶到子宫/.test(stage)) return 4;
-    if (/全入|抵宫口|顶到宫口/.test(stage)) return 3;
-    if (/半入|一半/.test(stage)) return 2;
-    if (/一点|龟头|刚进入/.test(stage)) return 1;
-    if (/磨|抵穴口|未进入|穴口外/.test(stage)) return 0;
-    const d = num(c.nsfw.depth);
-    if (d <= 0) return 0;
-    if (d <= 3) return 1;
-    if (d <= 8) return 2;
-    if (d <= 12) return 3;
-    return 4;
+function depthImageIndex(c, scene = sceneState(c)) {
+    if (scene.contact) return 0;
+    const cm = effectiveDepth(c, scene);
+    let idx = cm <= 0 ? 0 : cm <= 3 ? 1 : cm <= 8 ? 2 : cm <= 12 ? 3 : 4;
+    if (/破处/.test(scene.stage)) idx = Math.max(idx, 1);
+    if (/通道内|半入/.test(scene.stage)) idx = Math.max(idx, 2);
+    if (/穹窿|抵触宫颈|全入/.test(scene.stage)) idx = Math.max(idx, 3);
+    if (/开拓宫颈|初入宫腔|宫环锁合|宫内射精|深顶|入宫/.test(scene.stage)) idx = 4;
+    return idx;
 }
-function developImageIndex(c) {
-    // 小穴状态图：开发值定基础档，随剧情变紧变松
+function developImageIndex(c, scene = sceneState(c)) {
+    // 小穴状态图：开发值定基础档，插入/今日多次更松，日常休息收紧
     const dev = num(c.nsfw.develop?.['私处']);
-    if (c.nsfw.virgin === '是' && dev <= 0) return 0;
-    if (dev <= 1 && num(c.nsfw.counts?.['交配']) === 1) return 1;
+    const totalSex = num(c.nsfw.counts?.['交配']);
+    if (c.nsfw.virgin === '是' && totalSex === 0 && !scene.inserted) return 0;
+    if (/破处/.test(scene.stage) || (totalSex === 1 && dev <= 2 && (scene.active || scene.recent))) return 1;
     let idx = dev >= 5 ? 5 : dev >= 4 ? 4 : dev >= 2 ? 3 : 2;
-    const inserted = num(c.nsfw.depth) > 0 && !/退出|抽出|事后|结束|未进入/.test(String(c.nsfw.stage || ''));
-    const today = num(c.nsfw.today?.['交配']);
-    if (inserted) idx += 1;                 // 正在插入：被撑开更松
-    if (today >= 3) idx += 1;               // 今日多次：更松
-    if (!inserted && today === 0) idx -= 1; // 休息没做：收紧恢复
+    if (scene.inserted) idx += 1;
+    if (scene.todaySex >= 3) idx += 1;
+    if (scene.daily) idx -= 1;
     return Math.max(2, Math.min(5, idx));
 }
-function tightnessLabel(c) {
-    const inserted = num(c.nsfw.depth) > 0;
-    const today = num(c.nsfw.today?.['交配']);
-    if (inserted || today >= 3) return '松';
-    if (today === 0) return '紧';
-    return '适中';
+function tightnessLabel(c, scene = sceneState(c)) {
+    const idx = developImageIndex(c, scene);
+    if (idx <= 1) return c.nsfw.virgin === '是' && idx === 0 ? '完整' : '初破';
+    return idx <= 2 ? '紧' : idx === 3 ? '适中' : '松';
 }
 function imgConfig() {
+    if (!settings.img || typeof settings.img !== 'object') settings.img = {};
+    // 旧版两个开关没有真正接线；迁移时恢复安全默认值
+    if (num(settings.img.logicVersion) < 2) {
+        settings.img.semenOnlyPositive = true;
+        settings.img.logicVersion = 2;
+    }
     settings.img = Object.assign(
-        { depth: true, develop: true, semen: true, preg: true, depthOnlyInserted: false, semenOnlyPositive: false, hideDepthWhenPregnant: false },
-        settings.img || {},
+        { depth: true, develop: true, semen: true, preg: true, depthOnlyInserted: false, semenOnlyPositive: true, hideDepthWhenPregnant: false, logicVersion: 2 },
+        settings.img,
     );
     return settings.img;
 }
 function fixedImagesHTML(c) {
     if (c.type !== 'female') return '';
-    const di = depthImageIndex(c);
-    const vi = developImageIndex(c);
-    const semen = Math.max(num(c.nsfw.semenUterus), num(c.nsfw.semenBody));
-    const si = semen <= 60 ? 0 : semen <= 140 ? 1 : 2;
+    const scene = sceneState(c);
+    const semen = semenState(c);
+    const di = depthImageIndex(c, scene);
+    const vi = developImageIndex(c, scene);
+    const si = semen.tier;
     const dev = num(c.nsfw.develop?.['私处']);
+    const totalSex = num(c.nsfw.counts?.['交配']);
     const img = imgConfig();
-    const pregnant = c.pregnancy.status !== '未孕';
-    const flag = k => String(c.nsfw.imgShow?.[k] || '自动');
-    const decide = (k, auto) => flag(k) === '显示' ? true : flag(k) === '隐藏' ? false : auto;
-    const withdrawn = /退出|抽出|事后|结束|未进入/.test(String(c.nsfw.stage || ''));
-    const showDepth = img.depth && decide('depth', di > 0 && !withdrawn && !(img.hideDepthWhenPregnant && pregnant));
-    const showDevelop = img.develop && decide('develop', dev > 0 || c.nsfw.virgin === '是' || num(c.nsfw.counts?.['交配']) > 0);
-    const showSemen = img.semen && semen > 0 && decide('semen', true);
-    const showPreg = img.preg !== false && pregnant && num(c.pregnancy.weeks) > 0 && decide('preg', true);
-    const weeks = num(c.pregnancy.weeks);
-    const pi = !pregnant ? 0 : weeks >= 28 ? 2 : 1;
-    const figs = [
-        showDepth ? `<figure class="pl-fixed-img" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`depth-${di + 1}.jpg`]}" alt="插入深度：${DEPTH_IMAGES[di]}" loading="lazy">
-            <figcaption>插入深度 · ${DEPTH_IMAGES[di]}（${esc(c.nsfw.depth)}cm）</figcaption></figure>` : '',
-        showDevelop ? `<figure class="pl-fixed-img" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`develop-${vi + 1}.jpg`]}" alt="小穴状态：${DEVELOP_IMAGES[vi]}" loading="lazy">
-            <figcaption>小穴状态 · ${DEVELOP_IMAGES[vi]}（${tightnessLabel(c)}）</figcaption></figure>` : '',
-        showSemen ? `<figure class="pl-fixed-img" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`semen-${si + 1}.jpg`]}" alt="含精：${SEMEN_IMAGES[si]}" loading="lazy">
-            <figcaption>含精 · ${SEMEN_IMAGES[si]}（${semen}ml）</figcaption></figure>` : '',
-        showPreg ? `<figure class="pl-fixed-img" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`preg-${pi + 1}.jpg`]}" alt="怀孕状态：${PREG_IMAGES[pi]}" loading="lazy">
-            <figcaption>怀孕状态 · ${PREG_IMAGES[pi]}${pregnant ? `（${weeks}周）` : ''}</figcaption></figure>` : '',
-    ].filter(Boolean);
-    if (!figs.length) return '';
-    return `<div class="pl-fixed-imgs" style="grid-template-columns:repeat(${figs.length},1fr)">${figs.join('')}</div>`;
+    const flag = k => normalizeImgFlag(c.nsfw.imgShow?.[k]);
+    const decide = (k, auto, eligible) => {
+        if (!eligible) return false;
+        return flag(k) === '显示' ? true : flag(k) === '隐藏' ? false : auto;
+    };
+    const pregEligible = scene.pregnant && scene.pregWeeks > 0;
+    const semenEligible = semen.total > 0
+        || (!img.semenOnlyPositive && flag('semen') === '显示' && num(c.nsfw.semenLast) > 0);
+    const candidates = [
+        {
+            key: 'depth', enabled: img.depth, priority: scene.active ? 100 : 40,
+            show: decide('depth',
+                scene.active && !(img.depthOnlyInserted && scene.contact) && !(img.hideDepthWhenPregnant && pregEligible),
+                scene.active),
+            html: `<figure class="pl-fixed-img pl-fixed-depth" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`depth-${di + 1}.jpg`]}" alt="插入深度：${DEPTH_IMAGES[di]}" loading="lazy">
+            <figcaption>插入深度 · ${DEPTH_IMAGES[di]}${scene.inserted ? `（${esc(effectiveDepth(c, scene))}cm）` : ''}</figcaption></figure>`,
+        },
+        {
+            key: 'develop', enabled: img.develop, priority: scene.active ? 90 : scene.recent ? 88 : 45,
+            show: decide('develop',
+                scene.active || scene.recent,
+                dev > 0 || c.nsfw.virgin === '是' || totalSex > 0 || scene.active || scene.recent),
+            html: `<figure class="pl-fixed-img pl-fixed-develop" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`develop-${vi + 1}.jpg`]}" alt="小穴状态：${DEVELOP_IMAGES[vi]}" loading="lazy">
+            <figcaption>小穴状态 · ${DEVELOP_IMAGES[vi]}（${tightnessLabel(c, scene)}）</figcaption></figure>`,
+        },
+        {
+            key: 'semen', enabled: img.semen, priority: scene.active ? 80 : 92,
+            show: decide('semen', semen.total > 0, semenEligible),
+            html: `<figure class="pl-fixed-img pl-fixed-semen" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`semen-${si + 1}.jpg`]}" alt="含精：${SEMEN_IMAGES[si]}" loading="lazy">
+            <figcaption>含精 · ${SEMEN_IMAGES[si]}（子宫${esc(semen.uterus)}ml · 体内${esc(semen.body)}ml）</figcaption></figure>`,
+        },
+        {
+            key: 'preg', enabled: img.preg !== false, priority: scene.active ? 70 : 96,
+            show: decide('preg', pregEligible, pregEligible),
+            html: (() => {
+                const pi = scene.pregWeeks >= 28 ? 2 : scene.pregWeeks >= 14 ? 1 : 0;
+                return `<figure class="pl-fixed-img pl-fixed-preg" data-pl="zoom-img" title="点击放大"><img src="${ASSET_IMG[`preg-${pi + 1}.jpg`]}" alt="怀孕状态：${PREG_IMAGES[pi]}" loading="lazy">
+            <figcaption>怀孕状态 · ${PREG_IMAGES[pi]}（${esc(scene.pregWeeks)}周）</figcaption></figure>`;
+            })(),
+        },
+    ].filter(x => x.enabled && x.show);
+    // 自动出现最多三张，避免手机上四张挤成小图；手动“显示”不被裁掉
+    let shown = candidates;
+    if (candidates.length > 3) {
+        const manual = candidates.filter(x => flag(x.key) === '显示');
+        const auto = candidates.filter(x => flag(x.key) !== '显示').sort((a, b) => b.priority - a.priority);
+        const keep = new Set([...manual, ...auto.slice(0, 3)].map(x => x.key));
+        shown = candidates.filter(x => keep.has(x.key));
+    }
+    if (!shown.length) return '';
+    return `<div class="pl-fixed-imgs pl-fixed-count-${shown.length}" style="grid-template-columns:repeat(${shown.length},1fr)">${shown.map(x => x.html).join('')}</div>`;
 }
-
 
 function desireRing(v) {
     const c = 169.6, pct = Math.max(0, Math.min(100, num(v)));
-    return `<svg viewBox="0 0 64 64" class="pl-ring"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="#e86a8a" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}" transform="rotate(-90 32 32)"/><text x="32" y="30" text-anchor="middle" fill="currentColor" font-size="14" font-weight="700">${Math.round(pct)}</text><text x="32" y="43" text-anchor="middle" fill="currentColor" opacity=".7" font-size="8">欲望</text></svg>`;
+    vizUid += 1; const gid = `plDesire${vizUid}`;
+    return `<svg viewBox="0 0 64 64" class="pl-ring"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2a0b5"/><stop offset=".58" stop-color="#e05276"/><stop offset="1" stop-color="#f6c177"/></linearGradient></defs><circle cx="32" cy="32" r="24" fill="rgba(255,255,255,.055)" stroke="rgba(255,255,255,.12)"/><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="url(#${gid})" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}" transform="rotate(-90 32 32)"/><text x="32" y="31" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">${Math.round(pct)}</text><text x="32" y="44" text-anchor="middle" fill="rgba(255,231,238,.72)" font-size="8" letter-spacing="2">欲望</text></svg>`;
 }
 function cycleBar(c) {
     const day = Math.max(1, num(c.physio.cycleDay, 1)), len = Math.max(20, num(c.physio.cycleLength, 28));
-    const seg = (flex, color, glow) => `<span style="flex:${flex};height:7px;border-radius:99px;background:${color};${glow ? 'box-shadow:0 0 10px #fff' : ''}"></span>`;
-    return `<div class="pl-cycle"><div class="pl-cycle-head"><span>周期 · 第${day}/${len}天</span><span>${esc(fertileHint(c))}</span></div>
+    const seg = (flex, color, glow) => `<span class="pl-cycle-seg${glow ? ' is-glow' : ''}" style="flex:${flex};background:${color}"></span>`;
+    return `<div class="pl-cycle"><div class="pl-cycle-head"><span>周期 · 第${day}/${len}天</span><span class="pl-cycle-hint">${esc(fertileHint(c))}</span></div>
     <div class="pl-cycle-track">${seg(5, 'rgba(214,77,112,.85)')}${seg(7, 'rgba(246,193,119,.9)')}${seg(2, '#fff', day >= 13 && day <= 15)}${seg(Math.max(1, len - 14), 'rgba(255,255,255,.22)')}</div>
     <div class="pl-cycle-labels"><span>经期</span><span>卵泡</span><span>排卵</span><span>黄体</span></div></div>`;
 }
@@ -1154,7 +1435,13 @@ function sanitizeState() {
             ['desire', 'pleasure', 'sensitivity', 'wetness'].forEach(k => c.nsfw[k] = clamp(num(c.nsfw[k]), 0, 100));
             c.nsfw.depth = Math.max(0, num(c.nsfw.depth));
             c.nsfw.openIndex = clamp(num(c.nsfw.openIndex, 1), 1, 5);
-            COUNT_KEYS.forEach(k => { if (c.nsfw.counts) c.nsfw.counts[k] = Math.max(0, num(c.nsfw.counts[k])); });
+            COUNT_KEYS.forEach(k => {
+                if (c.nsfw.counts) c.nsfw.counts[k] = Math.max(0, num(c.nsfw.counts[k]));
+                if (c.nsfw.today) c.nsfw.today[k] = Math.max(0, num(c.nsfw.today[k]));
+            });
+            DEVELOP_KEYS.forEach(k => { if (c.nsfw.develop) c.nsfw.develop[k] = clamp(num(c.nsfw.develop[k]), 0, 5); });
+            if (!c.nsfw.imgShow || typeof c.nsfw.imgShow !== 'object') c.nsfw.imgShow = {};
+            ['depth', 'develop', 'semen', 'preg'].forEach(k => { c.nsfw.imgShow[k] = normalizeImgFlag(c.nsfw.imgShow[k]); });
         }
         c.relation.affection = clamp(num(c.relation.affection), -100, 100);
     });
@@ -1187,7 +1474,7 @@ function relationGraphHTML(s, names) {
         const hue = avatarHue(o.c), preg = o.c.type === 'female' && o.c.pregnancy.status !== '未孕' && o.c.pregnancy.status !== '产后';
         return `<g data-pl="tab" data-name="${esc(o.n)}" style="cursor:pointer"><circle cx="${o.x}" cy="${o.y}" r="21" fill="hsl(${hue} 62% 46%)" stroke="${preg ? '#f6c177' : 'rgba(255,255,255,.75)'}" stroke-width="${preg ? 3 : 1.6}"/><text x="${o.x}" y="${o.y + 5}" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">${esc(o.n.slice(0, 1))}</text><text x="${o.x}" y="${o.y + 36}" text-anchor="middle" fill="#f7ecef" font-size="10.5">${esc(o.n)} · ${Math.round(o.aff)}</text></g>`;
     }).join('');
-    return `<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.26);border-radius:18px;padding:8px 6px 2px;margin-bottom:9px"><div style="font-size:10.5px;letter-spacing:2px;opacity:.78;padding:2px 8px">关系图谱 · 粉线连你 · 金线是角色间关系 · 点头像进个人页</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${lines}${bondLines}<circle cx="${cx}" cy="${cy}" r="17" fill="rgba(255,255,255,.16)" stroke="rgba(255,255,255,.8)" stroke-width="1.6"/><text x="${cx}" y="${cy + 4.5}" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">你</text>${circles}</svg></div>`;
+    return `<div class="pl-graph-card"><div class="pl-graph-title">关系图谱 · 粉线连你 · 金线是角色间关系 · 点头像进个人页</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${lines}${bondLines}<circle cx="${cx}" cy="${cy}" r="17" fill="rgba(255,255,255,.16)" stroke="rgba(255,255,255,.8)" stroke-width="1.6"/><text x="${cx}" y="${cy + 4.5}" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">你</text>${circles}</svg></div>`;
 }
 function cycleForecast(c) {
     const len = Math.max(20, Math.min(40, num(c.physio.cycleLength, 28) || 28));
@@ -1211,7 +1498,7 @@ function cycleCalendarHTML(c) {
         const cur = d === day;
         cells.push(`<span title="第${d}天 · ${label}" style="aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:10px;background:${bg};${cur ? 'box-shadow:0 0 0 2px #fff,0 0 12px rgba(255,255,255,.7);font-weight:800;color:#fff' : 'color:rgba(255,255,255,.92)'}">${d}</span>`);
     }
-    return `<div style="margin:11px 0"><div class="pl-sub">周期日历 · 第 ${day}/${len} 天（白圈为今天）</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:7px">${cells.join('')}</div><div style="display:flex;gap:11px;flex-wrap:wrap;font-size:10px;opacity:.85;margin-top:7px"><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(214,77,112,.85);margin-right:4px"></i>经期</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(143,227,168,.6);margin-right:4px"></i>卵泡期</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(246,193,119,.95);margin-right:4px"></i>可孕窗口</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(255,255,255,.25);margin-right:4px"></i>黄体期</span></div><div style="font-size:11px;opacity:.9;margin-top:7px">🔮 ${esc(cycleForecast(c))}</div></div>`;
+    return `<div class="pl-info-card"><div class="pl-sub">周期日历 · 第 ${day}/${len} 天（白圈为今天）</div><div class="pl-cycle-calendar">${cells.join('')}</div><div class="pl-cycle-legend"><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(214,77,112,.85);margin-right:4px"></i>经期</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(143,227,168,.6);margin-right:4px"></i>卵泡期</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(246,193,119,.95);margin-right:4px"></i>可孕窗口</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:rgba(255,255,255,.25);margin-right:4px"></i>黄体期</span></div><div style="font-size:11px;opacity:.9;margin-top:7px">🔮 ${esc(cycleForecast(c))}</div></div>`;
 }
 const PREG_MILESTONES = [[4, '确认怀孕'], [8, '孕早期检查'], [12, '进入孕中期'], [16, '胎动初现'], [20, '孕肚明显'], [28, '进入孕晚期'], [37, '足月'], [40, '预产期']];
 function pregMilestonesHTML(c) {
@@ -1220,7 +1507,7 @@ function pregMilestonesHTML(c) {
         const done = w >= mw, next = !done && PREG_MILESTONES.find(([x]) => w < x)?.[0] === mw;
         return `<div style="display:flex;align-items:center;gap:9px;padding:5px 9px;border-radius:11px;${next ? 'background:rgba(246,193,119,.22);border:1px solid rgba(246,193,119,.6)' : 'border:1px solid transparent'};opacity:${done || next ? 1 : .55}"><span style="width:19px;height:19px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;background:${done ? 'linear-gradient(135deg,#d64d70,#a82e4a)' : 'rgba(255,255,255,.14)'};border:1px solid rgba(255,255,255,.45);color:#fff">${done ? '✓' : '·'}</span><span style="flex:1;font-size:12px">${label}</span><span style="font-size:11px;opacity:.8">第${mw}周${next ? ` · 还差${mw - w}周` : ''}</span></div>`;
     }).join('');
-    return `<div style="margin:11px 0"><div class="pl-sub">孕程里程碑 · 当前 ${w} 周 · 胎儿约${babySize(w)}大小</div><div style="display:grid;gap:3px;margin-top:7px">${rows}</div></div>`;
+    return `<div class="pl-info-card"><div class="pl-sub">孕程里程碑 · 当前 ${w} 周 · 胎儿约${babySize(w)}大小</div><div style="display:grid;gap:3px;margin-top:7px">${rows}</div></div>`;
 }
 function statusBarHTML() { sanitizeState();
     const s = getState();
@@ -1246,29 +1533,34 @@ function statusBarHTML() { sanitizeState();
         const visible = names.filter(n => !hidden.has(n));
         const pool = visible.length ? visible : names;
         const sorted = [...pool].sort((a, b) => (b === settings.featured) - (a === settings.featured));
-        const brick = (v, l) => `<div style="background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.26);border-radius:13px;padding:7px 0;text-align:center"><div style="font-size:16px;font-weight:700;color:#f7ecef">${v}</div><div style="font-size:10px;opacity:.75;color:#f7ecef">${l}</div></div>`;
-        const ava = (n, sz) => { const hue = avatarHue(s.characters[n]); return `<span style="width:${sz}px;height:${sz}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:${sz > 40 ? 17 : 14}px;font-weight:700;color:#fff;flex:none;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.85),hsl(${hue} 66% 52% / .88) 62%,hsl(${hue} 62% 36% / .95));border:1.5px solid rgba(255,255,255,.7)">${esc(n.slice(0, 1))}</span>`; };
+        const brick = (v, l, icon) => `<div class="pl-kpi"><div class="pl-kpi-icon">${icon}</div><div class="pl-kpi-value">${v}</div><div class="pl-kpi-label">${l}</div></div>`;
+        const ava = (n, sz) => { const hue = avatarHue(s.characters[n]); return `<span class="pl-avatar" style="width:${sz}px;height:${sz}px;font-size:${sz > 40 ? 17 : 14}px;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.88),hsl(${hue} 66% 52% / .9) 58%,hsl(${hue} 62% 34% / .98))">${esc(n.slice(0, 1))}</span>`; };
         const f = s.characters[sorted[0]];
         const fpreg = f.type === 'female' && f.pregnancy.status !== '未孕';
-        body = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:11px">${brick(hidden.size && visible.length ? `${visible.length}/${names.length}` : names.length, '追踪人数')}${brick(pregnant, '怀孕')}${brick(totalCounts('内射'), '内射合计')}${brick(totalCounts('多人'), '多人场次')}</div>`
-            + `<div data-pl="tab" data-name="${esc(sorted[0])}" ondblclick="window.PhysioLoom&&PhysioLoom.openPanel&&PhysioLoom.openPanel('edit')" title="双击进编辑" style="background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.07));border:1px solid ${fpreg ? 'rgba(246,193,119,.85)' : 'rgba(255,255,255,.38)'};${fpreg ? 'box-shadow:0 0 22px rgba(246,193,119,.35),inset 0 1px 0 rgba(255,255,255,.5);' : 'box-shadow:inset 0 1px 0 rgba(255,255,255,.5);'}border-radius:20px;padding:13px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.5);margin-bottom:9px;cursor:pointer;color:#f7ecef">
-                <div style="display:flex;align-items:center;gap:11px">${ava(sorted[0], 44)}
-                <span style="flex:1;min-width:0"><span style="font-size:15px;font-weight:700">${esc(sorted[0])}</span> <span style="font-size:10px;background:rgba(232,106,138,.4);border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:1px 8px">${fpreg ? esc(pregnancyStage(f)) + ' ' + f.pregnancy.weeks + '周' : esc(f.physio?.cyclePhase || '')}</span><br><span style="font-size:11px;opacity:.82">${esc(f.relation.mood || '')} · ${esc(f.relation.stage || '')}</span> <span style="font-size:10px;background:rgba(246,193,119,.32);border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:1px 8px">${affTitle(f.relation.affection)}</span></span>
-                <span style="text-align:right"><span style="font-size:21px;font-weight:700">${Math.round(num(f.relation.affection))}${affDelta(sorted[0])}</span><br><span style="font-size:10px;opacity:.75">好感</span></span></div>
-                ${f.relation.inner ? `<div style="font-style:italic;font-size:12.5px;margin:10px 0 2px;padding:7px 10px;background:rgba(0,0,0,.28);border-left:2.5px solid #e86a8a;border-radius:0 10px 10px 0">「${esc(f.relation.inner)}」</div>` : ''}
-                <div style="display:flex;align-items:center;gap:12px;margin-top:12px">${f.type === 'female' && settings.nsfw ? desireRing(f.nsfw.desire) : ''}
-                <div style="flex:1;display:grid;gap:9px">${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}</div></div>
+        body = `<div class="pl-kpis">${brick(hidden.size && visible.length ? `${visible.length}/${names.length}` : names.length, '追踪人数', '✦')}${brick(pregnant, '怀孕', '♡')}${brick(totalCounts('内射'), '内射合计', '◆')}${brick(totalCounts('多人'), '多人场次', '✿')}</div>`
+            + `<div class="pl-featured-card${fpreg ? ' is-pregnant' : ''}" style="--pl-char-hue:${avatarHue(f)}" data-pl="tab" data-name="${esc(sorted[0])}" ondblclick="window.PhysioLoom&&PhysioLoom.openPanel&&PhysioLoom.openPanel('edit')" title="双击进编辑">
+                <div class="pl-featured-head">${ava(sorted[0], 48)}
+                <span class="pl-featured-meta"><span class="pl-featured-name">${esc(sorted[0])}</span> <span class="pl-badge pl-badge-rose">${fpreg ? esc(pregnancyStage(f)) + ' ' + f.pregnancy.weeks + '周' : esc(f.physio?.cyclePhase || '')}</span><br><span class="pl-featured-sub">${esc(f.relation.mood || '')} · ${esc(f.relation.stage || '')}</span> <span class="pl-badge pl-badge-gold">${affTitle(f.relation.affection)}</span></span>
+                <span class="pl-affection"><span class="pl-affection-value">${Math.round(num(f.relation.affection))}${affDelta(sorted[0])}</span><span class="pl-affection-label">好感</span></span></div>
+                ${f.relation.inner ? `<div class="pl-inner-quote"><span>心声</span>「${esc(f.relation.inner)}」</div>` : ''}
+                <div class="pl-featured-metrics">${f.type === 'female' && settings.nsfw ? desireRing(f.nsfw.desire) : ''}
+                <div class="pl-featured-meter-list">${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}</div></div>
                 <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${Math.max(1,num(f.physio.cycleDay,1))}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>${fpreg ? pregAxis(f) : ''}${trendSVG(sorted[0])}${trendReplay(sorted[0])}
             </div>`
-            + (sorted.length > 1 ? `<div style="display:flex;gap:6px;margin:0 0 9px"><button type="button" data-pl="overview-view" data-name="cards" style="cursor:pointer;border-radius:99px;padding:4px 13px;font-size:11px;border:1px solid rgba(255,255,255,.32);color:#fff;background:${settings.overviewView !== 'graph' ? 'linear-gradient(135deg,#d64d70,#a82e4a)' : 'rgba(255,255,255,.10)'}">卡片</button><button type="button" data-pl="overview-view" data-name="graph" style="cursor:pointer;border-radius:99px;padding:4px 13px;font-size:11px;border:1px solid rgba(255,255,255,.32);color:#fff;background:${settings.overviewView === 'graph' ? 'linear-gradient(135deg,#d64d70,#a82e4a)' : 'rgba(255,255,255,.10)'}">关系图谱</button></div>`
-            + (settings.overviewView === 'graph' ? relationGraphHTML(s, sorted) : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${sorted.slice(1).map(n => {
+            + (sorted.length > 1 ? `<div class="pl-overview-switch"><button type="button" class="${settings.overviewView !== 'graph' ? 'on' : ''}" data-pl="overview-view" data-name="cards">卡片</button><button type="button" class="${settings.overviewView === 'graph' ? 'on' : ''}" data-pl="overview-view" data-name="graph">关系图谱</button></div>`
+            + (settings.overviewView === 'graph' ? relationGraphHTML(s, sorted) : `<div class="pl-half-grid">${sorted.slice(1).map(n => {
                 const c = s.characters[n];
-                return `<div data-pl="featured" data-name="${esc(n)}" style="background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.3);border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:9px;cursor:pointer;color:#f7ecef">${ava(n, 34)}<span style="flex:1;min-width:0;font-size:13px;font-weight:700">${esc(n)}${c.type === 'female' && (c.pregnancy.status !== '未孕' || /排卵|可孕/.test(c.physio.cyclePhase || '')) ? '<i class="pl-dot"></i>' : ''}<br><span style="font-size:10px;opacity:.75;font-weight:400">${esc(c.relation.mood || c.relation.stage || '')}</span></span><span style="font-weight:700">${Math.round(num(c.relation.affection))}</span></div>`;
+                return `<div class="pl-half-card" data-pl="featured" data-name="${esc(n)}" title="点选为总览大卡">${ava(n, 36)}<span class="pl-half-meta"><span class="pl-half-name">${esc(n)}${c.type === 'female' && (c.pregnancy.status !== '未孕' || /排卵|可孕/.test(c.physio.cyclePhase || '')) ? '<i class="pl-dot"></i>' : ''}</span><span class="pl-half-sub">${esc(c.relation.mood || c.relation.stage || '')}</span></span><span class="pl-half-affection">${Math.round(num(c.relation.affection))}</span></div>`;
             }).join('')}</div>`) : '');
     } else {
         const c = s.characters[barTab];
         const r = c.relation, p = c.physio, g = c.pregnancy, n = c.nsfw;
-        body = `<div class="pl-chips">${chip('心情', r.mood)}${chip('关系', r.stage)}${chip('好感称号', affTitle(r.affection))}${c.type === 'female' ? (g.status !== '未孕' && g.status !== '产后'
+        const heroHue = avatarHue(c);
+        body = `<div class="pl-person-hero" style="--pl-char-hue:${heroHue}">
+            <span class="pl-avatar pl-person-avatar" style="background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.88),hsl(${heroHue} 66% 52% / .9) 58%,hsl(${heroHue} 62% 34% / .98))">${esc(barTab.slice(0, 1))}</span>
+            <span class="pl-person-meta"><span class="pl-person-name">${esc(barTab)}</span><span class="pl-badge pl-badge-gold">${affTitle(r.affection)}</span><span class="pl-person-sub">${esc(r.mood || '心情未记录')}${r.event ? ' · ' + esc(r.event) : ''}</span></span>
+            <span class="pl-affection"><span class="pl-affection-value">${Math.round(num(r.affection))}${affDelta(barTab)}</span><span class="pl-affection-label">好感</span></span>
+        </div><div class="pl-chips">${chip('心情', r.mood)}${chip('关系', r.stage)}${chip('好感称号', affTitle(r.affection))}${c.type === 'female' ? (g.status !== '未孕' && g.status !== '产后'
             ? chip('孕程', `${pregnancyStage(c)} ${g.weeks}周`) + chip('胎儿', g.fetuses) + chip('知情', g.awareness) + chip('倒计时', dueCountdown(c)) + chip('胎动', g.movement) + chip('腹围', g.belly ? g.belly + 'cm' : '')
             : chip('周期', `${p.cyclePhase}·第${p.cycleDay}天`) + chip('可孕', fertileHint(c)) + chip('孕程', '未孕')) : ''}${settings.nsfw && c.type === 'female' && n.markStyle !== '无' ? chip('淫纹', `${n.markStyle} Lv${n.markLevel}`) : ''}</div>
         ${c.type === 'female' && settings.nsfw ? `<div class="pl-ring-row">${desireRing(n.desire)}<div class="pl-ring-side">${g.status === '未孕' ? cycleBar(c) : meter('孕周进度', g.weeks, 40)}</div></div>` : ''}
@@ -1383,7 +1675,7 @@ function renderDock() {
         makeDraggable(dock);
     }
     applyFloatPos(dock);
-    const orbMenu = orbMenuOpen ? `<div class="pl-orb-menu" style="position:absolute;right:0;top:54px;display:flex;flex-direction:column;gap:5px;padding:8px;border-radius:16px;background:rgba(38,20,28,.88);border:1px solid rgba(255,255,255,.35);box-shadow:0 12px 32px rgba(0,0,0,.4);backdrop-filter:blur(14px);z-index:6;min-width:118px">
+    const orbMenu = orbMenuOpen ? `<div class="pl-orb-menu">
         ${apiTaskHTML()}
         <button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status" ${apiBusyAttr()}>⟳ 刷新状态</button>
         <button type="button" class="pl-mini" data-pl="scan-chars" ${apiBusyAttr()}>扫描楼层</button>
@@ -1396,7 +1688,7 @@ function renderDock() {
     const orbChar = orbName ? orbState.characters[orbName] : null;
     const orbBadge = orbChar ? (orbChar.type === 'female' && orbChar.pregnancy.status !== '未孕' && orbChar.pregnancy.status !== '产后'
         ? `${num(orbChar.pregnancy.weeks)}周` : `${Math.round(num(orbChar.relation.affection))}`) : '';
-    dock.innerHTML = orbMenu + `<button type="button" class="pl-float-orb" data-pl="dock" title="${dockCollapsed ? '展开人物状态（长按出菜单）' : '收起人物状态（长按出菜单）'}">态${orbBadge ? `<i style="position:absolute;top:-5px;right:-7px;background:linear-gradient(135deg,#d64d70,#a82e4a);border:1.5px solid #fff;border-radius:99px;padding:0 6px;font-size:10px;font-style:normal;font-weight:700;color:#fff;line-height:1.55;box-shadow:0 3px 10px rgba(0,0,0,.4)">${esc(orbBadge)}</i>` : ''}</button>`
+    dock.innerHTML = orbMenu + `<button type="button" class="pl-float-orb" data-pl="dock" title="${dockCollapsed ? '展开人物状态（长按出菜单）' : '收起人物状态（长按出菜单）'}">态${orbBadge ? `<i class="pl-orb-badge">${esc(orbBadge)}</i>` : ''}</button>`
         + (dockCollapsed ? '' : `<div class="pl-float-win" style="opacity:${(num(settings.floatOpacity, 92) || 92) / 100}"><div class="pl-float-bar">
             <span>人物状态 · 悬浮窗</span>
             <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status" ${apiBusyAttr()}>⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars" ${apiBusyAttr()}>扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill" ${apiBusyAttr()}>${backfillButtonLabel()}</button><button type="button" class="pl-mini" data-pl="reset-floor" ${apiBusyAttr()}>重置楼层</button><button type="button" class="pl-mini" data-pl="undo">撤销</button><button type="button" class="pl-mini ${settings.compact ? 'on' : ''}" data-pl="toggle-compact" title="紧凑模式">${settings.compact ? '紧凑✓' : '紧凑'}</button></span></div>
@@ -1428,11 +1720,11 @@ function editorHTML() {
             <input id="pl-new-name" type="text" placeholder="新角色名">
             <select id="pl-new-type"><option value="female">女方</option><option value="male">男方</option></select>
             <button type="button" class="pl-btn" data-pl="add-char">添加角色</button>
-            <button type="button" class="pl-btn" data-pl="scan-chars" ${apiBusyAttr()}>扫描人物</button>
-            <button type="button" class="pl-btn" data-pl="backfill" ${apiBusyAttr()}>${backfillButtonLabel()}</button>
-            <button type="button" class="pl-btn" data-pl="advance-day">推进一天</button>
-            <button type="button" class="pl-btn" data-pl="export">导出JSON</button>
-            <button type="button" class="pl-btn" data-pl="import">导入JSON</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="scan-chars" ${apiBusyAttr()}>扫描人物</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="backfill" ${apiBusyAttr()}>${backfillButtonLabel()}</button>
+            <span class="pl-time-controls"><button type="button" class="pl-btn pl-btn-ghost" data-pl="advance-time" data-name="0.25">推进6小时</button><button type="button" class="pl-btn" data-pl="advance-time" data-name="1">推进一天</button><button type="button" class="pl-btn pl-btn-ghost" data-pl="advance-time" data-name="7">推进一周</button></span>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="export">导出JSON</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="import">导入JSON</button>
             <input id="pl-import-file" type="file" accept=".json,application/json" hidden>
         </div>
         <div class="pl-row">
@@ -1440,21 +1732,22 @@ function editorHTML() {
             <label class="pl-f"><span>当前地点</span><input type="text" value="${esc(s.world.place)}" data-pl-world="place"></label>
             <label class="pl-f"><span>剧情阶段</span><input type="text" value="${esc(s.world.stage)}" data-pl-world="stage"></label>
         </div>
+        ${lastAdvanceMsg ? `<div class="pl-advance-result">${esc(lastAdvanceMsg)}</div>` : ''}
         <div class="pl-row">${names.map(n => `<button type="button" class="pl-tab ${n === activeName ? 'on' : ''}" data-pl="edit-tab" data-name="${esc(n)}"><span class="pl-ava">${esc(n.slice(0, 1))}</span>${esc(n)}</button>`).join('') || '<span class="pl-empty">暂无角色，先添加一个。</span>'}</div>`;
     if (c) {
         html += `<div class="pl-row">
-            <label><input type="checkbox" data-pl-present="${esc(c.name)}" ${c.present ? 'checked' : ''}> 在场</label>
+            <label class="pl-check"><input type="checkbox" data-pl-present="${esc(c.name)}" ${c.present ? 'checked' : ''}> 在场</label>
             <select data-pl-type="${esc(c.name)}"><option value="female" ${c.type === 'female' ? 'selected' : ''}>女方</option><option value="male" ${c.type === 'male' ? 'selected' : ''}>男方</option></select>
             ${c.type === 'female' ? `<button type="button" class="pl-btn" data-pl="roll">怀孕判定（风险${c.physio.risk}%）</button>` : ''}
-            <button type="button" class="pl-btn" data-pl="toggle-hidden">${(settings.hiddenChars || []).includes(c.name) ? '在总览显示' : '在总览隐藏'}</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="toggle-hidden">${(settings.hiddenChars || []).includes(c.name) ? '在总览显示' : '在总览隐藏'}</button>
             <button type="button" class="pl-btn pl-danger" data-pl="del-char">删除此角色</button>
         </div>
         <div class="pl-row"><label class="pl-f" style="flex:1"><span>别名（逗号分隔，扫描和更新块会认作同一人）</span><input type="text" value="${esc((c.aliases || []).join('、'))}" data-pl-aliases="${esc(c.name)}" placeholder="如：念念、沈小姐"></label></div>
         <div class="pl-row">
             <input id="pl-rename-name" type="text" placeholder="新名字" style="flex:1;min-width:110px">
-            <button type="button" class="pl-btn" data-pl="rename-char">重命名（旧名留作别名）</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="rename-char">重命名（旧名留作别名）</button>
             <select id="pl-merge-target" style="flex:1;min-width:130px"><option value="">选择并入目标</option>${names.filter(n => n !== c.name).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
-            <button type="button" class="pl-btn" data-pl="merge-char">把当前档案并入目标</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="merge-char">把当前档案并入目标</button>
         </div>
         <div class="pl-sec" style="margin:8px 0">
             <div class="pl-sub">角色关系网</div>
@@ -1467,7 +1760,7 @@ function editorHTML() {
                 <button type="button" class="pl-btn" data-pl="bond-add">添加/更新关系</button>
             </div>
         </div>
-        <div class="pl-row"><span style="font-size:11.5px;opacity:.85">头像配色</span>${[338, 18, 42, 96, 160, 205, 262, 308].map(h => `<button type="button" data-pl="avatar-hue" data-name="${h}" title="配色 ${h}" style="width:26px;height:26px;border-radius:50%;cursor:pointer;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.85),hsl(${h} 66% 52%) 62%,hsl(${h} 62% 36%));border:${avatarHue(c) === h ? '2.5px solid #fff' : '1px solid rgba(255,255,255,.45)'}"></button>`).join('')}<span style="font-size:11px;opacity:.7">不选则按名字自动配色</span></div>`;
+        <div class="pl-row"><span style="font-size:11.5px;opacity:.85">头像配色</span>${[338, 18, 42, 96, 160, 205, 262, 308].map(h => `<button type="button" class="pl-swatch${avatarHue(c) === h ? ' on' : ''}" data-pl="avatar-hue" data-name="${h}" title="配色 ${h}" style="background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.88),hsl(${h} 66% 52%) 62%,hsl(${h} 62% 36%))"></button>`).join('')}<span style="font-size:11px;opacity:.7">不选则按名字自动配色</span></div>`;
         for (const sec of SECTIONS) {
             if (sec.nsfwOnly && !settings.nsfw) continue;
             if (sec.femaleOnly && c.type !== 'female') continue;
@@ -1476,7 +1769,7 @@ function editorHTML() {
         }
     }
     const img = imgConfig();
-    const imgChk = (k, label) => `<label><input type="checkbox" data-img-cfg="${k}" ${img[k] ? 'checked' : ''}> ${label}</label>`;
+    const imgChk = (k, label) => `<label class="pl-check"><input type="checkbox" data-img-cfg="${k}" ${img[k] ? 'checked' : ''}> ${label}</label>`;
     html += `<details class="pl-sec pl-fold" ${openSecs.has('图片显示条件') ? 'open' : ''}><summary data-sec="图片显示条件">图片显示条件</summary>
         <div class="pl-row">${imgChk('depth', '插入深度图')}${imgChk('develop', '小穴状态图')}${imgChk('semen', '含精图')}${imgChk('preg', '怀孕状态图')}</div>
         <div class="pl-row">${imgChk('depthOnlyInserted', '深度图仅插入时出现')}${imgChk('semenOnlyPositive', '含精图仅含精>0时出现')}${imgChk('hideDepthWhenPregnant', '怀孕时隐藏深度图')}</div>
@@ -1492,10 +1785,10 @@ function editorHTML() {
             <label class="pl-f"><span>读取最近消息数</span><input type="number" min="1" max="30" data-api-cfg="contextMessages" value="${esc(api.contextMessages)}"></label>
         </div>
         <div class="pl-row">
-            <label><input type="checkbox" data-api-cfg="enabled" ${api.enabled ? 'checked' : ''}> 启用副 API</label>
-            <label><input type="checkbox" data-api-cfg="auto" ${api.auto ? 'checked' : ''}> 每楼 AI 回复后自动改变量</label>
-            <button type="button" class="pl-btn" data-pl="api-models" ${apiBusyAttr()}>拉取模型</button>
-            <button type="button" class="pl-btn" data-pl="api-test" ${apiBusyAttr()}>测试连接</button>
+            <label class="pl-check"><input type="checkbox" data-api-cfg="enabled" ${api.enabled ? 'checked' : ''}> 启用副 API</label>
+            <label class="pl-check"><input type="checkbox" data-api-cfg="auto" ${api.auto ? 'checked' : ''}> 每楼 AI 回复后自动改变量</label>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="api-models" ${apiBusyAttr()}>拉取模型</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="api-test" ${apiBusyAttr()}>测试连接</button>
         </div>
         <div class="pl-row">
             <input id="pl-api-instruction" type="text" placeholder="给副 API 的指令（可空，如：莉娜好感+3，米拉受孕风险按排卵期重估）" style="flex:1">
@@ -1508,7 +1801,7 @@ function editorHTML() {
             <input id="pl-api-name" type="text" placeholder="角色名" value="${esc(activeName || '')}">
             <input id="pl-api-key" type="text" placeholder="字段，如 好感 / 计数.内射 / nsfw.semenUterus">
             <input id="pl-api-value" type="text" placeholder="值">
-            <button type="button" class="pl-btn" data-pl="api-get">读取</button>
+            <button type="button" class="pl-btn pl-btn-ghost" data-pl="api-get">读取</button>
             <button type="button" class="pl-btn" data-pl="api-set">写入</button>
             <button type="button" class="pl-btn" data-pl="api-add">累加</button>
         </div>
@@ -1539,7 +1832,7 @@ function renderPanel() {
     panel.innerHTML = `<div class="pl-overlay" data-pl="close-panel"></div>
         <div class="pl-modal pl-theme-${settings.theme}">
             <div class="pl-modal-head"><div class="pl-title">人物生理与孕程监测</div>
-            <div><button type="button" class="pl-mini ${panelView === 'bar' ? 'on' : ''}" data-pl="view" data-name="bar">状态栏</button>
+            <div class="pl-modal-actions"><button type="button" class="pl-mini ${panelView === 'bar' ? 'on' : ''}" data-pl="view" data-name="bar">状态栏</button>
             <button type="button" class="pl-mini ${panelView === 'edit' ? 'on' : ''}" data-pl="view" data-name="edit">编辑档案</button>
             <button type="button" class="pl-mini" data-pl="close-panel">✕</button></div></div>
             <div class="pl-modal-body">${panelView === 'bar' ? statusBarHTML() : editorHTML()}</div>
@@ -1720,7 +2013,10 @@ document.addEventListener('click', async (e) => {
         backfillState().then(r => globalThis.toastr?.success?.(`补全完成：${r.chunks} 段历史，共更新 ${r.applied} 项`, '补全状态'))
             .catch(e => globalThis.toastr?.error?.(e.message, '补全状态'));
     }
-    else if (act === 'advance-day') advanceDay();
+    else if (act === 'advance-day' || act === 'advance-time') {
+        const result = advanceTime(num(el.dataset.name, 1));
+        globalThis.toastr?.success?.(result.message, '时间推进');
+    }
     else if (act === 'roll') { const c = s.characters[activeName]; if (c) pregnancyRoll(c); }
     else if (act === 'export') {
         const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
@@ -2138,7 +2434,7 @@ async function runApiVariableUpdate(instruction = '', floorCount = 0) {
         '格式示例：\n<监测更新>\n[监测人物.伊丽丝]\n好感 = 90\n受孕风险 = 30\n子宫含精量ml = 90\n计数.内射+ = 1\n</监测更新>',
         '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下）。角色间关系写在 [关系.甲->乙] 下，字段关系/好感/备注。可用字段：好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/可孕窗口/受孕风险/避孕/子宫状态/怀孕状态/孕周/欲望/愉悦/敏感/湿润/意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/宫口/开宫指数/插入阶段/宫位/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人。',
         '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；内射不等于怀孕，受孕风险按周期与避孕评估，不能直接判定怀孕；只更新成年角色；没有依据的字段不要编。',
-        '图片显隐由你负责：用 显图深度/显图开发/显图含精/显图怀孕 = 显示/隐藏/自动 控制状态栏四组图。该出现的时候才出现：正在插入才显深度图、穴口有开发或破处才显开发图、体内含精才显含精图、怀孕才显怀孕图；剧情没到那一步就写隐藏，回到日常就把相关图隐藏。',
+        '图片显隐默认自动，不要为了日常状态强行写显示：接触/插入时插件自动显深度与小穴图，事后或今日有记录时显小穴图，含精量大于0才显含精图，确认怀孕且孕周大于0才显怀孕图。只有剧情明确需要且自动判断不合时，才用 显图深度/显图开发/显图含精/显图怀孕 = 显示/隐藏；场景结束后写回自动。',
         '当前状态：\n' + summarizeState(),
         '历史楼层要点（改档记录）：\n' + (getState().log || []).slice(-30).join('\n'),
     ].join('\n\n');
@@ -2196,7 +2492,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '1.10.0',
+    version: '1.11.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
@@ -2270,7 +2566,9 @@ const PhysioLoomAPI = {
         if (n > 0) { logEvent(`API 更新块应用 ${n} 项：${formatApplyChanges()}`); saveState(); renderPanel(); notifyChange('api', { count: n, changes: [...lastApplyChanges] }); }
         return n;
     },
-    advanceDay: () => { advanceDay(); notifyChange('api', { action: 'advanceDay' }); },
+    advanceDay: () => { const result = advanceDay(); notifyChange('api', { action: 'advanceDay', result }); return result; },
+    advanceTime: (days = 1) => { const result = advanceTime(days); notifyChange('api', { action: 'advanceTime', result }); return result; },
+    advanceHours: (hours = 6) => { const result = advanceTime(num(hours, 6) / 24); notifyChange('api', { action: 'advanceHours', result }); return result; },
     pregnancyRoll: (name) => {
         const c = findCharacter(getState(), name);
         if (c) { pregnancyRoll(c); notifyChange('api', { name, action: 'pregnancyRoll' }); }
@@ -2328,6 +2626,18 @@ function registerSlashCommands() {
             },
             returns: 'variable value',
             helpString: '读变量：/physio-get 角色名 字段，如 /physio-get 伊丽丝 好感',
+        }));
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'physio-advance',
+            callback: async (_args, text) => {
+                const raw = String(text || '1').trim().toLowerCase();
+                const result = /h|小时/.test(raw)
+                    ? PhysioLoomAPI.advanceHours(num(raw, 6))
+                    : PhysioLoomAPI.advanceTime(num(raw, 1));
+                return result.message;
+            },
+            returns: 'advance summary',
+            helpString: '推进时间：/physio-advance 1（天）或 /physio-advance 6h（小时）',
         }));
     } catch (e) { console.warn('[physio-loom] slash commands unavailable', e); }
 }
