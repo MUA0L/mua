@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v6.0.3 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
+// 人物生理与孕程监测 v6.0.4 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -602,6 +602,30 @@ function effectiveRisk(c) {
     const stored = clamp(num(c.physio.risk), 0, 100);
     return stored > 0 ? stored : conceptionRiskBaseline(c);
 }
+// 男性与 user 本人不加入面板：所有建档入口统一拦截
+function userNames() {
+    const ctx = getContext();
+    const names = new Set(['user', 'User', 'USER', '用户', '{{user}}', '<user>']);
+    [ctx.name1, ctx.persona?.name, globalThis.name1].forEach(n => { if (n) names.add(String(n).trim()); });
+    (ctx.chat || []).forEach(m => { if (m.is_user && m.name) names.add(String(m.name).trim()); });
+    return names;
+}
+function rememberExcluded(names) {
+    if (!Array.isArray(settings.excludedNames)) settings.excludedNames = [];
+    (Array.isArray(names) ? names : [names]).forEach(n => {
+        n = String(n || '').trim();
+        if (n && !settings.excludedNames.includes(n)) settings.excludedNames.push(n);
+    });
+    saveSettingsDebounced();
+}
+function isExcludedAddName(name, s = getState()) {
+    const n = String(name || '').trim();
+    if (!n) return true;
+    if (userNames().has(n)) return true;
+    if (Array.isArray(settings.excludedNames) && settings.excludedNames.includes(n)) return true;
+    const existing = findCharacter(s, n);
+    return !!existing && existing.type !== 'female';
+}
 function worldSummary() {
     const w = getState().world || {};
     const parts = [w.time && `时间:${cleanText(w.time)}`, w.place && `地点:${cleanText(w.place)}`, w.stage && `剧情阶段:${cleanText(w.stage)}`].filter(Boolean);
@@ -749,7 +773,7 @@ function buildInjection() {
         '怀孕后宫颈黏液栓堵住宫口，精液射不进子宫：怀孕角色内射只增加体内含精量，子宫含精量保持不变，插入阶段不得写宫内射精。',
         '受孕判断由你负责：【受孕概率】标注在每位女性角色状态里并推给你判断。每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
         ...lines,
-        '每楼正文结束后，另起一段输出隐藏更新块（只写本楼发生变化的字段，没有变化可省略整个块）：',
+        `每楼正文结束后，另起一段输出隐藏更新块（只写本楼发生变化的字段，没有变化可省略整个块）。男性与 user 本人不加入面板，不要为他们建档或写字段。新角色第一次写时先写 性别 = 女 或 性别 = 男：`,
         '<监测更新>',
         '[世界]',
         '世界时间 = 2024-09-22 08:55',
@@ -832,7 +856,7 @@ function applyUpdateBlock(blockText) {
     const ensure = (name) => {
         name = String(name || '').trim().replace(/[\r\n]+/g, ' ');
         if (name === '总览') name = '总览·角色';
-        if (!name) return null;
+        if (!name || isExcludedAddName(name, s)) return null;
         let c = findCharacter(s, name);
         if (!c) {
             c = newCharacter(name);
@@ -886,7 +910,12 @@ function applyUpdateBlock(blockText) {
         if (!c) return false;
         const cleanKey = String(key || '').trim().replace(/\s+/g, '').replace(/．/g, '.');
         if (cleanKey === '性别' || cleanKey === 'type') {
-            if (/男|male/i.test(String(raw ?? ''))) { c.type = 'male'; }
+            if (/男|male/i.test(String(raw ?? ''))) {
+                rememberExcluded([c.name, ...(c.aliases || [])]);
+                delete s.characters[c.name];
+                s.order = s.order.filter(n => n !== c.name);
+                touched.delete(c.name); before.delete(c); explicit.delete(c);
+            }
             return false;
         }
         const path = cleanKey === '阶段' ? resolveStageAlias(raw)
@@ -3845,6 +3874,14 @@ function radarSVG(c) {
 }
 function sanitizeState() {
     const st = getState();
+    const excluded = userNames();
+    st.order = st.order.filter(n => {
+        const c = st.characters[n];
+        const drop = !c || c.type !== 'female' || excluded.has(n) || (c.aliases || []).some(a => excluded.has(a));
+        if (drop && c) { rememberExcluded([n, ...(c.aliases || [])]); delete st.characters[n]; }
+        return !drop;
+    });
+    if (settings.featured && !st.characters[settings.featured]) settings.featured = null;
     st.order.forEach(n => {
         const c = st.characters[n]; if (!c) return;
         if (c.nsfw) { delete c.nsfw.markStyle; delete c.nsfw.markLevel; }
@@ -4307,6 +4344,7 @@ function fieldHTML(c, f) {
 }
 
 function editorHTML() {
+    sanitizeState();
     const s = getState();
     const names = panelNames(s);
     if (!activeName || !names.includes(activeName)) activeName = names[0] || null;
@@ -4492,6 +4530,7 @@ document.addEventListener('click', async (e) => {
         const type = document.getElementById('pl-new-type')?.value || 'female';
         if (!name) { notifyToast('先填角色名', '孕程监测', 'warning'); document.getElementById('pl-new-name')?.focus(); return; }
         if (name === '总览') { notifyToast('「总览」是保留名，换个名字', '孕程监测', 'warning'); return; }
+        if (isExcludedAddName(name, s)) { notifyToast('男性与 user 本人不加入面板', '孕程监测', 'warning'); return; }
         const existing = findCharacter(s, name);
         if (existing) {
             activeName = existing.name; barTab = existing.name; renderPanel();
@@ -4499,7 +4538,6 @@ document.addEventListener('click', async (e) => {
             return;
         }
         s.characters[name] = newCharacter(name, type); s.order.push(name); logEvent(`手动建档：${name}`);
-        if (type === 'male') { barTab = '总览'; refresh(); notifyToast(`「${name}」已建档，男性角色不进入面板`, '孕程监测', 'info'); return; }
         activeName = name; barTab = name; refresh();
     }
     else if (act === 'rename-char') {
@@ -4950,26 +4988,8 @@ async function fetchModels() {
     });
 }
 function scanCharacters() {
-    const ctx = getContext();
-    const s = getState();
-    const found = [];
-    const add = (name) => {
-        name = String(name || '').trim();
-        if (!name || name === '总览' || name.length > 20) return;
-        if (!findCharacter(s, name)) {
-            s.characters[name] = newCharacter(name, 'female');
-            s.order.push(name); found.push(name);
-        }
-    };
-    add(ctx.name2);
-    const chat = ctx.chat || [];
-    chat.forEach(m => { if (!m.is_user && m.name) add(m.name); });
-    chat.forEach(m => {
-        const text = String(m.mes || '');
-        for (const mm of text.matchAll(/\[监测人物\.([^\]]+)\]/g)) add(mm[1]);
-    });
-    if (found.length) { logEvent(`扫描建档：${found.join('、')}`); refresh(); }
-    return found;
+    // 本地扫描分不清性别，自动加会把男性和 user 加进来；建档只走副 API 智能扫描
+    return [];
 }
 async function scanCharactersSmart() {
     const cfg = apiConfig();
@@ -4984,7 +5004,7 @@ async function scanCharactersSmart() {
         body: JSON.stringify({
             model: cfg.model, temperature: 0,
             messages: [
-                { role: 'system', content: '扫描全部聊天历史楼层，列出里面出现的所有成年女性角色（不要男性，不要用户本人，不要旁白/系统，不要只被提及一次的路人）。同一人的全名、昵称、称呼要合并成一条。只输出 JSON 数组，格式 [{"name":"沈念念","type":"female","aliases":["念念","沈小姐"]},{"name":"沈清晏","type":"female","aliases":[]}]，type 只能 female 或 male，不要解释。' },
+                { role: 'system', content: '扫描全部聊天历史楼层，列出里面出现的所有成年女性角色（不要男性，不要用户本人' + [...userNames()].filter(n => !/^(user|User|USER|用户|\{\{user\}\}|<user>)$/.test(n)).map(n => '「' + n + '」').join('') + '，不要旁白/系统，不要只被提及一次的路人）。同一人的全名、昵称、称呼要合并成一条。只输出 JSON 数组，格式 [{"name":"沈念念","type":"female","aliases":["念念","沈小姐"]}]，type 只能 female，不要解释。' },
                 { role: 'user', content: recent },
             ],
         }),
@@ -4999,7 +5019,8 @@ async function scanCharactersSmart() {
         (Array.isArray(items) ? items : []).forEach(item => {
             const name = String(typeof item === 'string' ? item : item?.name || '').trim();
             if (!name || name === '总览' || name.length > 20) return;
-            if (item?.type === 'male') return; // 男性不加入面板，不建档
+            if (item?.type === 'male') { rememberExcluded([name, ...(Array.isArray(item.aliases) ? item.aliases : [])]); return; }
+            if (isExcludedAddName(name, s)) return; // 男性与 user 不加入面板，不建档
             const aliases = Array.isArray(item?.aliases) ? item.aliases : [];
             let c = findCharacter(s, name) || aliases.map(a => findCharacter(s, a)).find(Boolean);
             if (!c) {
@@ -5067,7 +5088,7 @@ async function backfillState() {
             const system = [
                 '你是变量监测员。用户已经玩了很多楼，现在要根据历史楼层把角色当前状态补全。',
                 `这是全部历史的第 ${i + 1}/${chunks.length} 段。结合当前状态与本段剧情，推断截至本段结束时每个角色的累计状态。`,
-                '只输出一个 <监测更新> 块，不要解释。格式：\n<监测更新>\n[监测人物.姓名]\n好感 = 90\n</监测更新>',
+                '只输出一个 <监测更新> 块，不要解释。男性与 user 本人不加入面板，不要为他们建档或写字段。格式：\n<监测更新>\n[监测人物.姓名]\n好感 = 90\n</监测更新>',
                 '要补全：世界时间/当前地点/剧情阶段（写在 [世界] 下）；角色间关系（写在 [关系.甲->乙] 下，字段关系/好感/备注）；关系阶段/好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/受孕风险/避孕/怀孕状态/孕周/欲望/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/插入阶段/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人/私处开发/胸部开发/嘴部开发/后庭开发/子宫开发。',
                 '计数和开发写累计总量（直接赋值，不要用 +）。好感等按剧情亲密程度给合理值。怀孕须有征兆或检测依据，不因内射自动判定。男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些。只写成年角色。没有依据的字段不要编。',
                 '当前状态：\n' + summarizeState(),
@@ -5116,7 +5137,7 @@ async function runApiVariableUpdate(instruction = '', floorCount = 0) {
         .filter(t => t.length > 3).join('\n\n');
     const system = [
         '你是变量监测员，只负责根据剧情更新人物状态变量，不续写剧情。',
-        '只输出一个 <监测更新> 块，不要任何解释。没有变化就输出空块 <监测更新></监测更新>。',
+        '只输出一个 <监测更新> 块，不要任何解释。男性与 user 本人不加入面板，不要为他们建档或写字段。没有变化就输出空块 <监测更新></监测更新>。',
         '格式示例：\n<监测更新>\n[监测人物.伊丽丝]\n好感 = 90\n受孕风险 = 30\n子宫含精量ml = 90\n计数.内射+ = 1\n</监测更新>',
         '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下）。角色间关系写在 [关系.甲->乙] 下，字段关系/好感/备注。可用字段：好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/可孕窗口/受孕风险/避孕/子宫状态/怀孕状态/孕周/欲望/愉悦/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/宫口/开宫指数/插入阶段/宫位/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人。',
         '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；内射不等于怀孕，受孕风险按周期与避孕评估，不能直接判定怀孕；男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些；只更新成年角色；没有依据的字段不要编。',
@@ -5166,8 +5187,9 @@ function notifyChange(source, detail = {}) {
 }
 function apiEnsureCharacter(name, type = 'female') {
     name = String(name || '').trim().replace(/[\r\n]+/g, ' ');
-    if (!name || name === '总览') return null;
+    if (!name || name === '总览' || type === 'male') return null;
     const s = getState();
+    if (isExcludedAddName(name, s)) return null;
     let c = findCharacter(s, name);
     if (!c) {
         c = newCharacter(name, type === 'male' ? 'male' : 'female');
@@ -5178,7 +5200,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '6.0.3',
+    version: '6.0.4',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
@@ -5186,7 +5208,7 @@ const PhysioLoomAPI = {
         return c ? JSON.parse(JSON.stringify(c)) : null;
     },
     addCharacter: (name, type = 'female') => {
-        if (type === 'male') return null; // 男性不加入面板
+        if (type === 'male') { rememberExcluded(name); return null; } // 男性不加入面板
         const c = apiEnsureCharacter(name, type);
         if (!c) return null;
         saveState(); renderPanel(); notifyChange('api', { name });
