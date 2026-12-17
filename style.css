@@ -759,3 +759,22 @@
 
 /* 子宫图 v9 合并：引擎 SVG 撑满容器，动画类由引擎内联 <style> 自带 */
 .pl-uterus-svg > svg { width: 100%; height: auto; display: block; }
+
+/* v6.0.1 bug 修复：补齐编辑页折叠/日志/设置等未定义类 */
+.pl-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 800; color: var(--pl-pink-soft); padding: 2px 0; }
+.pl-fold > summary::-webkit-details-marker { display: none; }
+.pl-fold > summary::after { content: "›"; font-size: 16px; line-height: 1; color: var(--pl-text-dim); transition: transform 0.18s ease; }
+.pl-fold[open] > summary::after { transform: rotate(90deg); }
+.pl-fold[open] > summary { margin-bottom: 10px; }
+.pl-fold-n { margin-left: auto; font-size: 10.5px; font-weight: 600; color: var(--pl-text-dim); }
+.pl-log { margin-top: 9px; padding: 9px 11px; border-radius: 12px; background: rgba(5, 4, 9, 0.85); border: 1px solid var(--pl-line); color: var(--pl-text-dim); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.pl-time-controls { display: inline-flex; flex-wrap: wrap; gap: 7px; }
+.pl-advance-result { padding: 9px 11px; border-radius: 12px; background: rgba(255, 75, 139, 0.1); border: 1px solid rgba(255, 150, 190, 0.3); color: var(--pl-text); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.pl-settings { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.pl-set { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--pl-text); cursor: pointer; }
+.pl-api-progress { display: block; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-top: 5px; }
+.pl-api-progress i { display: block; height: 100%; width: 40%; border-radius: 99px; background: var(--pl-pink); animation: plApiProgress 1.2s ease-in-out infinite alternate; }
+@keyframes plApiProgress { from { transform: translateX(-30%); } to { transform: translateX(180%); } }
+.pl-viz-side { min-width: 0; }
+.pl-uterus-chips { margin-top: 9px; }
+.pl-cycle { min-width: 0; }
