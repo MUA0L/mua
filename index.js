@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.11.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.12.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -57,7 +57,7 @@ function newCharacter(name, type = 'female') {
         nsfw: {
             desire: 0, pleasure: 0, sensitivity: 0, wetness: 0, willingness: '试探', experience: '生涩', clothing: '',
             semenBody: 0, semenUterus: 0, semenLast: 0, depth: 0, cervix: '闭合', openIndex: 1, cavity: 0, trait: '',
-            markStyle: '无', markLevel: 0, stage: '未进入', imgShow: { depth: '自动', develop: '自动', semen: '自动', preg: '自动' }, position: '正对', virgin: '否', vaginaBase: 0, vaginaEffective: 0, develop: zeroDevelop(), counts: zeroCounts(), today: zeroCounts(),
+            stage: '未进入', imgShow: { depth: '自动', develop: '自动', semen: '自动', preg: '自动' }, position: '正对', virgin: '否', vaginaBase: 0, vaginaEffective: 0, develop: zeroDevelop(), counts: zeroCounts(), today: zeroCounts(),
         },
         parts: zeroParts(),
         male: { flaccid: 0, erectMax: 0, current: 0, girthMax: 0, girth: 0, pleasure: 0, edging: 0, phase: '常态', experience: '生涩', ejaculations: 0, semenTotal: 0 },
@@ -581,8 +581,6 @@ const SECTIONS = [
         F('nsfw.position', '宫位', 'select', { options: ['正对', '前倾', '后倾'] }),
         F('nsfw.virgin', '处女', 'select', { options: ['否', '是'] }),
         F('nsfw.vaginaBase', '基础穴长cm', 'num'), F('nsfw.vaginaEffective', '实时有效穴长cm', 'num'),
-        F('nsfw.markStyle', '淫纹样式', 'select', { options: ['无', '开花', '堕落', '圣翼', '隶属'] }),
-        F('nsfw.markLevel', '淫纹等级0-5', 'num'),
     ]},
     { id: 'develop', title: '开发档案（0-5）', nsfwOnly: true, femaleOnly: true,
       fields: DEVELOP_KEYS.map(k => F(`nsfw.develop.${k}`, `${k}开发`, 'num')) },
@@ -609,8 +607,8 @@ Object.assign(ALIASES, {
     '周期': 'physio.cyclePhase', '受孕风险': 'physio.risk', '避孕': 'physio.contraception',
     '怀孕': 'pregnancy.status', '孕周数': 'pregnancy.weeks', '胎儿数': 'pregnancy.fetuses',
     '含精量': 'nsfw.semenBody', '子宫含精量': 'nsfw.semenUterus', '深度': 'nsfw.depth',
-    '宫口': 'nsfw.cervix', '当前阶段': 'nsfw.stage', '插入阶段': 'nsfw.stage', '宫位': 'nsfw.position', '基础穴长': 'nsfw.vaginaBase', '有效穴长': 'nsfw.vaginaEffective', '宫腔容积': 'nsfw.cavity', '开宫': 'nsfw.openIndex', '淫纹': 'nsfw.markStyle',
-    '性欲': 'nsfw.desire', '腹围': 'pregnancy.belly', '开宫指数': 'nsfw.openIndex', '淫纹等级': 'nsfw.markLevel', '敏感': 'nsfw.sensitivity', '湿润': 'nsfw.wetness',
+    '宫口': 'nsfw.cervix', '当前阶段': 'nsfw.stage', '插入阶段': 'nsfw.stage', '宫位': 'nsfw.position', '基础穴长': 'nsfw.vaginaBase', '有效穴长': 'nsfw.vaginaEffective', '宫腔容积': 'nsfw.cavity', '开宫': 'nsfw.openIndex',
+    '性欲': 'nsfw.desire', '腹围': 'pregnancy.belly', '开宫指数': 'nsfw.openIndex', '敏感': 'nsfw.sensitivity', '湿润': 'nsfw.wetness',
     '显图深度': 'nsfw.imgShow.depth', '显图开发': 'nsfw.imgShow.develop', '显图含精': 'nsfw.imgShow.semen', '显图怀孕': 'nsfw.imgShow.preg',
 });
 COUNT_KEYS.forEach(k => { ALIASES[`计数.${k}`] = `nsfw.counts.${k}`; ALIASES[`今日${k}`] = `nsfw.today.${k}`; });
@@ -636,7 +634,6 @@ function summarize(c) {
         if (settings.nsfw) {
             parts.push(`欲望${n.desire}/愉悦${n.pleasure}/敏感${n.sensitivity}/湿润${n.wetness} 意愿:${n.willingness}`);
             const scene = sceneState(c); parts.push(`体内含精${n.semenBody}ml 子宫含精${n.semenUterus}ml/${n.cavity || 200}ml 深度${scene.active ? effectiveDepth(c, scene) : 0}cm(${scene.contact ? '磨穴口' : scene.inserted ? depthStage(effectiveDepth(c, scene)) : '未进入'}) 阶段:${n.stage} 宫位:${n.position} 有效穴长${n.vaginaEffective}cm 宫口:${n.cervix} 开宫${n.openIndex}`);
-            if (n.markStyle !== '无') parts.push(`淫纹:${n.markStyle} Lv${n.markLevel}`);
             const dev = DEVELOP_KEYS.map(k => `${k}${n.develop[k]}`).join('/');
             parts.push(`开发:${dev}`);
             parts.push('计数:' + COUNT_KEYS.map(k => `${k}${n.counts[k]}(今${n.today[k]})`).join(' '));
@@ -683,7 +680,7 @@ function buildInjection() {
         '子宫含精量ml = 45',
         '计数.内射+ = 1',
         '</监测更新>',
-        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下，剧情时间地点变化时更新）。角色间关系写在 [关系.甲->乙] 下，字段为关系/好感/备注。人物可用字段：关系阶段/心情/好感/信任/亲密/占有欲/顺从/堕落/心声/当前事件；周期阶段/周期天数/受孕风险/体质/避孕措施/子宫状态/卵巢状态/余韵/痕迹；怀孕状态/孕周/怀孕天数/胎儿数量/预产期/知情度/孕吐/胎动/腹围cm/泌乳/产检；欲望/愉悦/敏感度/湿润度/主观意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/插入阶段/宫位/基础穴长cm/实时有效穴长cm/宫腔容积ml/宫口状态/开宫指数/淫纹样式/淫纹等级/显图深度/显图开发/显图含精/显图怀孕；计数.交配/内射/高潮/口交/肛交/吞精/多人（用 字段+ = n 表示累加）。',
+        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下，剧情时间地点变化时更新）。角色间关系写在 [关系.甲->乙] 下，字段为关系/好感/备注。人物可用字段：关系阶段/心情/好感/信任/亲密/占有欲/顺从/堕落/心声/当前事件；周期阶段/周期天数/受孕风险/体质/避孕措施/子宫状态/卵巢状态/余韵/痕迹；怀孕状态/孕周/怀孕天数/胎儿数量/预产期/知情度/孕吐/胎动/腹围cm/泌乳/产检；欲望/愉悦/敏感度/湿润度/主观意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/插入阶段/宫位/基础穴长cm/实时有效穴长cm/宫腔容积ml/宫口状态/开宫指数/显图深度/显图开发/显图含精/显图怀孕；计数.交配/内射/高潮/口交/肛交/吞精/多人（用 字段+ = n 表示累加）。',
         '</人物生理与孕程监测>',
     ].join('\n');
 }
@@ -697,7 +694,7 @@ function updateInjection() {
 // ---------- 解析 AI 更新块 ----------
 function coerce(path, raw) {
     const field = SECTIONS.flatMap(s => s.fields).find(f => f.path === path);
-    const numericPath = /(affection|trust|intimacy|possessive|obedience|corruption|risk|weeks|days|fetuses|belly|births|semen|depth|cavity|openIndex|markLevel|desire|pleasure|sensitivity|wetness|cycleDay|cycleLength|counts|today|develop|male\.)/.test(path);
+    const numericPath = /(affection|trust|intimacy|possessive|obedience|corruption|risk|weeks|days|fetuses|belly|births|semen|depth|cavity|openIndex|desire|pleasure|sensitivity|wetness|cycleDay|cycleLength|counts|today|develop|male\.)/.test(path);
     if ((field && (field.type === 'num' || field.type === 'range')) || numericPath) {
         const normalized = String(raw ?? '').replace(/[０-９．－]/g, ch => '0123456789.-'['０１２３４５６７８９．－'.indexOf(ch)]);
         const m = normalized.match(/-?\d+(?:\.\d+)?/);
@@ -705,7 +702,7 @@ function coerce(path, raw) {
         if (path === 'relation.affection') v = clamp(v, -100, 100);
         else if ((field && field.type === 'range') || path === 'physio.risk') v = clamp(v, 0, 100);
         if (path === 'nsfw.openIndex') v = clamp(v, 1, 5);
-        if (path === 'nsfw.markLevel' || path === 'male.edging' || path.startsWith('nsfw.develop.')) v = clamp(v, 0, 5);
+        if (path === 'male.edging' || path.startsWith('nsfw.develop.')) v = clamp(v, 0, 5);
         if (/weeks|days|fetuses|belly|births|semen|depth|cavity|cycleDay|cycleLength|counts|today/.test(path)) v = Math.max(0, v);
         return v;
     }
@@ -1063,7 +1060,7 @@ function chip(label, value) {
     const tone = /孕|胎儿|倒计时|预产期|泌乳|腹围/.test(key) ? 'gold'
         : /周期|可孕|体质|避孕|子宫|卵巢/.test(key) ? 'mint'
         : /关系|与|知情|心情|事件/.test(key) ? 'violet'
-        : /风险|含精|深度|宫口|开宫|淫纹|计数|交配|内射|高潮|口交|肛交|吞精|多人/.test(key) ? 'rose' : 'plain';
+        : /风险|含精|深度|宫口|开宫|计数|交配|内射|高潮|口交|肛交|吞精|多人/.test(key) ? 'rose' : 'plain';
     return `<span class="pl-chip pl-chip-${tone}"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
 }
 
@@ -1421,6 +1418,7 @@ function sanitizeState() {
     const st = getState();
     st.order.forEach(n => {
         const c = st.characters[n]; if (!c) return;
+        if (c.nsfw) { delete c.nsfw.markStyle; delete c.nsfw.markLevel; }
         if (c.type === 'female') {
             c.physio.cycleDay = Math.max(1, num(c.physio.cycleDay, 1));
             c.physio.risk = clamp(num(c.physio.risk), 0, 100);
@@ -1562,7 +1560,7 @@ function statusBarHTML() { sanitizeState();
             <span class="pl-affection"><span class="pl-affection-value">${Math.round(num(r.affection))}${affDelta(barTab)}</span><span class="pl-affection-label">好感</span></span>
         </div><div class="pl-chips">${chip('心情', r.mood)}${chip('关系', r.stage)}${chip('好感称号', affTitle(r.affection))}${c.type === 'female' ? (g.status !== '未孕' && g.status !== '产后'
             ? chip('孕程', `${pregnancyStage(c)} ${g.weeks}周`) + chip('胎儿', g.fetuses) + chip('知情', g.awareness) + chip('倒计时', dueCountdown(c)) + chip('胎动', g.movement) + chip('腹围', g.belly ? g.belly + 'cm' : '')
-            : chip('周期', `${p.cyclePhase}·第${p.cycleDay}天`) + chip('可孕', fertileHint(c)) + chip('孕程', '未孕')) : ''}${settings.nsfw && c.type === 'female' && n.markStyle !== '无' ? chip('淫纹', `${n.markStyle} Lv${n.markLevel}`) : ''}</div>
+            : chip('周期', `${p.cyclePhase}·第${p.cycleDay}天`) + chip('可孕', fertileHint(c)) + chip('孕程', '未孕')) : ''}</div>
         ${c.type === 'female' && settings.nsfw ? `<div class="pl-ring-row">${desireRing(n.desire)}<div class="pl-ring-side">${g.status === '未孕' ? cycleBar(c) : meter('孕周进度', g.weeks, 40)}</div></div>` : ''}
         <div class="pl-meters">${meter('好感', r.affection)}${settings.nsfw && c.type === 'female' ? meter('欲望', n.desire) : meter('信任', r.trust)}${c.type === 'female' ? (g.status !== '未孕' && g.status !== '产后' ? meter('孕周进度', g.weeks, 40) : meter('受孕风险', p.risk)) : ''}${settings.nsfw && c.type === 'female' ? meter('子宫含精ml', n.semenUterus, 200) : ''}</div>
         ${settings.nsfw && c.type === 'female' ? `<div class="pl-chips">${chip('体内含精', n.semenBody + 'ml')}${chip('最近内射', n.semenLast + 'ml')}${chip('深度', `${n.depth}cm·${depthStage(n.depth)}`)}${chip('宫口', n.cervix)}${chip('开宫', n.openIndex)}</div>` : ''}
@@ -1601,57 +1599,101 @@ function statusBarHTML() { sanitizeState();
         <div class="pl-tabs">${tabs}</div>${body}</div>`;
 }
 
-function applyFloatPos(dock) {
+function floatViewport() {
+    const vv = window.visualViewport;
+    return {
+        width: Math.max(280, vv?.width || innerWidth || 360),
+        height: Math.max(360, vv?.height || innerHeight || 640),
+        left: vv?.offsetLeft || 0,
+        top: vv?.offsetTop || 0,
+    };
+}
+function clampFloatPos(dock, x, y) {
+    const vp = floatViewport();
+    const margin = 8;
+    const width = Math.min(dock.offsetWidth || 54, vp.width - margin * 2);
+    const height = Math.min(dock.offsetHeight || 54, vp.height - margin * 2);
+    return {
+        x: Math.max(vp.left + margin, Math.min(vp.left + vp.width - width - margin, num(x, vp.left + margin))),
+        y: Math.max(vp.top + margin, Math.min(vp.top + vp.height - height - margin, num(y, vp.top + margin))),
+    };
+}
+function applyFloatPos(dock, save = false) {
     const pos = settings.floatPos;
-    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-        dock.style.left = Math.max(0, Math.min(innerWidth - 60, pos.x)) + 'px';
-        dock.style.top = Math.max(0, Math.min(innerHeight - 60, pos.y)) + 'px';
-        dock.style.right = 'auto'; dock.style.bottom = 'auto';
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+    const next = clampFloatPos(dock, pos.x, pos.y);
+    dock.style.left = next.x + 'px';
+    dock.style.top = next.y + 'px';
+    dock.style.right = 'auto';
+    dock.style.bottom = 'auto';
+    if (save && (Math.abs(next.x - pos.x) > 0.5 || Math.abs(next.y - pos.y) > 0.5)) {
+        settings.floatPos = next;
+        saveSettingsDebounced();
     }
 }
 function makeDraggable(dock) {
-    applyFloatPos(dock);
     let start = null, moved = false, longTimer = null;
+    const finish = (e, save = true) => {
+        clearTimeout(longTimer);
+        if (!start || (e && e.pointerId !== start.pointerId)) return;
+        if (moved && save) {
+            const r = dock.getBoundingClientRect();
+            settings.floatPos = clampFloatPos(dock, r.left, r.top);
+            dock.style.left = settings.floatPos.x + 'px';
+            dock.style.top = settings.floatPos.y + 'px';
+            saveSettingsDebounced();
+            dock.dataset.justDragged = '1';
+            setTimeout(() => delete dock.dataset.justDragged, 350);
+        }
+        try { dock.releasePointerCapture?.(start.pointerId); } catch { /* noop */ }
+        start = null;
+        moved = false;
+    };
     dock.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('.pl-float-orb')) {
+        if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        const orb = e.target.closest('.pl-float-orb');
+        const bar = e.target.closest('.pl-float-bar');
+        if (!orb && !bar) return;
+        if (!orb && e.target.closest('button,input,select,textarea,a,label')) return;
+        moved = false;
+        if (orb) {
             clearTimeout(longTimer);
             longTimer = setTimeout(() => {
-                if (moved) return;
+                if (moved || !start) return;
                 orbMenuOpen = !orbMenuOpen;
                 dock.dataset.justLongPressed = '1';
-                setTimeout(() => delete dock.dataset.justLongPressed, 400);
+                setTimeout(() => delete dock.dataset.justLongPressed, 450);
                 renderDock();
             }, 520);
         }
-        if (e.target.closest('button') && !e.target.closest('.pl-float-orb')) return;
-        if (!e.target.closest('.pl-float-bar') && !e.target.closest('.pl-float-orb')) return;
         const r = dock.getBoundingClientRect();
-        start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
-        moved = false;
-        dock.setPointerCapture?.(e.pointerId);
+        start = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+        try { dock.setPointerCapture?.(e.pointerId); } catch { /* noop */ }
     });
     dock.addEventListener('pointermove', (e) => {
-        if (!start) return;
+        if (!start || e.pointerId !== start.pointerId) return;
         const dx = e.clientX - start.x, dy = e.clientY - start.y;
-        if (Math.abs(dx) + Math.abs(dy) > 6) { moved = true; clearTimeout(longTimer); }
-        if (!moved) return;
-        dock.style.left = Math.max(0, Math.min(innerWidth - 60, start.left + dx)) + 'px';
-        dock.style.top = Math.max(0, Math.min(innerHeight - 60, start.top + dy)) + 'px';
-        dock.style.right = 'auto'; dock.style.bottom = 'auto';
-    });
-    dock.addEventListener('pointerup', (e) => {
+        if (!moved && Math.hypot(dx, dy) < 6) return;
+        moved = true;
         clearTimeout(longTimer);
-        if (!start) return;
-        if (moved) {
-            const r = dock.getBoundingClientRect();
-            settings.floatPos = { x: r.left, y: r.top };
-            saveSettingsDebounced();
-            e.preventDefault(); e.stopPropagation();
-            dock.dataset.justDragged = '1';
-            setTimeout(() => delete dock.dataset.justDragged, 300);
-        }
-        start = null;
+        e.preventDefault();
+        const next = clampFloatPos(dock, start.left + dx, start.top + dy);
+        dock.style.left = next.x + 'px';
+        dock.style.top = next.y + 'px';
+        dock.style.right = 'auto';
+        dock.style.bottom = 'auto';
+    }, { passive: false });
+    dock.addEventListener('pointerup', (e) => {
+        const wasMoved = moved;
+        finish(e, true);
+        if (wasMoved) { e.preventDefault(); e.stopPropagation(); }
     });
+    dock.addEventListener('pointercancel', (e) => finish(e, true));
+    dock.addEventListener('lostpointercapture', (e) => finish(e, true));
+    const refit = () => requestAnimationFrame(() => applyFloatPos(dock, true));
+    window.addEventListener('resize', refit, { passive: true });
+    window.addEventListener('orientationchange', refit, { passive: true });
+    window.visualViewport?.addEventListener('resize', refit, { passive: true });
 }
 let orbMenuOpen = false;
 function showFloatNum(text, color = '#8fe3a8') {
@@ -1674,7 +1716,8 @@ function renderDock() {
         document.body.appendChild(dock);
         makeDraggable(dock);
     }
-    applyFloatPos(dock);
+    dock.classList.toggle('pl-float-expanded', !dockCollapsed);
+    dock.classList.toggle('pl-float-collapsed', dockCollapsed);
     const orbMenu = orbMenuOpen ? `<div class="pl-orb-menu">
         ${apiTaskHTML()}
         <button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status" ${apiBusyAttr()}>⟳ 刷新状态</button>
@@ -1694,6 +1737,8 @@ function renderDock() {
             <span><button type="button" class="pl-mini pl-mini-main" data-pl="refresh-status" ${apiBusyAttr()}>⟳ 刷新状态</button><button type="button" class="pl-mini" data-pl="scan-chars" ${apiBusyAttr()}>扫描楼层</button><button type="button" class="pl-mini" data-pl="backfill" ${apiBusyAttr()}>${backfillButtonLabel()}</button><button type="button" class="pl-mini" data-pl="reset-floor" ${apiBusyAttr()}>重置楼层</button><button type="button" class="pl-mini" data-pl="undo">撤销</button><button type="button" class="pl-mini ${settings.compact ? 'on' : ''}" data-pl="toggle-compact" title="紧凑模式">${settings.compact ? '紧凑✓' : '紧凑'}</button></span></div>
             ${apiTaskHTML()}
             <div class="pl-float-body">${statusBarHTML()}</div></div>`);
+    applyFloatPos(dock, true);
+    requestAnimationFrame(() => applyFloatPos(dock, true));
 }
 
 // ---------- 编辑档案 ----------
@@ -1852,7 +1897,25 @@ document.addEventListener('click', async (e) => {
     if (act === 'tab') { barTab = el.dataset.name; barExpanded = false; renderPanel(); }
     else if (act === 'expand') { barExpanded = !barExpanded; renderPanel(); }
     else if (act === 'part') { barPart = el.dataset.name; renderPanel(); }
-    else if (act === 'dock') { const d = document.getElementById('physio-loom-dock'); if (d?.dataset.justDragged || d?.dataset.justLongPressed) return; if (orbMenuOpen) { orbMenuOpen = false; renderDock(); return; } dockCollapsed = !dockCollapsed; renderDock(); }
+    else if (act === 'dock') {
+        const d = document.getElementById('physio-loom-dock');
+        if (d?.dataset.justDragged || d?.dataset.justLongPressed) return;
+        if (orbMenuOpen) { orbMenuOpen = false; renderDock(); return; }
+        const orbRect = el.getBoundingClientRect();
+        dockCollapsed = !dockCollapsed;
+        renderDock();
+        const nextDock = document.getElementById('physio-loom-dock');
+        if (nextDock) {
+            const width = nextDock.offsetWidth || 54;
+            settings.floatPos = clampFloatPos(nextDock, orbRect.right - width, orbRect.top);
+            nextDock.style.left = settings.floatPos.x + 'px';
+            nextDock.style.top = settings.floatPos.y + 'px';
+            nextDock.style.right = 'auto';
+            nextDock.style.bottom = 'auto';
+            saveSettingsDebounced();
+            requestAnimationFrame(() => applyFloatPos(nextDock, true));
+        }
+    }
     else if (act === 'toggle-compact') { settings.compact = !settings.compact; orbMenuOpen = false; saveSettingsDebounced(); renderPanel(); globalThis.toastr?.info?.(settings.compact ? '紧凑模式开' : '紧凑模式关', '人物状态'); }
     else if (act === 'theme') {
         const i = THEMES.findIndex(t => t.id === settings.theme);
@@ -2492,7 +2555,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '1.11.0',
+    version: '1.12.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
