@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v1.7.0 — SillyTavern 第三方扩展（原创实现）
+// 人物生理与孕程监测 v1.8.0 — SillyTavern 第三方扩展（原创实现）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -122,6 +122,14 @@ function pregAxis(c) {
     if (!w) return '';
     const pct = Math.min(100, w / 40 * 100);
     return `<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:10px;opacity:.78"><span>孕程 ${w}/40周</span><span>${esc(pregnancyStage(c))}</span></div><div style="height:7px;border-radius:99px;background:rgba(0,0,0,.32);margin-top:4px;overflow:hidden"><div style="height:100%;width:${pct}%;border-radius:99px;background:linear-gradient(90deg,#e86a8a,#f6c177);box-shadow:0 0 10px rgba(246,193,119,.7)"></div></div><div style="display:flex;justify-content:space-between;font-size:9px;opacity:.65;margin-top:3px"><span>孕早期</span><span>孕中期</span><span>孕晚期</span><span>预产期</span></div></div>`;
+}
+let trendReplayIdx = -1;
+function trendReplay(name) {
+    const st = getState();
+    const pts = (st.trend || []).map(x => x.v?.[name]).filter(v => typeof v === 'number');
+    if (pts.length < 3) return '';
+    const idx = trendReplayIdx >= 0 && trendReplayIdx < pts.length ? trendReplayIdx : pts.length - 1;
+    return `<div style="margin-top:8px;display:flex;align-items:center;gap:9px"><span style="font-size:10px;opacity:.75">回放</span><input type="range" min="0" max="${pts.length - 1}" value="${idx}" data-pl-range="trend" style="flex:1;accent-color:#e86a8a"><span style="font-size:11px;font-weight:700">${pts[idx]}</span></div>`;
 }
 function trendSVG(name) {
     const st = getState();
@@ -743,7 +751,7 @@ function statusBarHTML() { sanitizeState();
                 ${f.relation.inner ? `<div style="font-style:italic;font-size:12.5px;margin:10px 0 2px;padding:7px 10px;background:rgba(0,0,0,.28);border-left:2.5px solid #e86a8a;border-radius:0 10px 10px 0">「${esc(f.relation.inner)}」</div>` : ''}
                 <div style="display:flex;align-items:center;gap:12px;margin-top:12px">${f.type === 'female' && settings.nsfw ? desireRing(f.nsfw.desire) : ''}
                 <div style="flex:1;display:grid;gap:9px">${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}</div></div>
-                <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${Math.max(1,num(f.physio.cycleDay,1))}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>${fpreg ? pregAxis(f) : ''}${trendSVG(sorted[0])}
+                <div class="pl-chips" style="margin-top:10px">${f.type === 'female' ? (fpreg ? chip('胎儿', f.pregnancy.fetuses || 1) + chip('倒计时', dueCountdown(f)) : chip('周期', `${f.physio.cyclePhase}·第${Math.max(1,num(f.physio.cycleDay,1))}天`) + chip('孕程', '未孕')) : ''}${f.relation.event ? chip('事件', f.relation.event) : ''}</div>${fpreg ? pregAxis(f) : ''}${trendSVG(sorted[0])}${trendReplay(sorted[0])}
             </div>`
             + (sorted.length > 1 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${sorted.slice(1).map(n => {
                 const c = s.characters[n];
@@ -1169,6 +1177,7 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('input', (e) => {
+    if (e.target?.dataset?.plRange === 'trend') { trendReplayIdx = num(e.target.value); renderDock(); return; }
     const el = e.target;
     const s = getState();
     if (el.dataset?.plField && el.dataset?.plChar) {
@@ -1410,7 +1419,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return s.characters[name];
 }
 const PhysioLoomAPI = {
-    version: '1.7.0',
+    version: '1.8.0',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
