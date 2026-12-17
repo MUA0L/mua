@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v6.0.1 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
+// 人物生理与孕程监测 v6.0.2 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -590,6 +590,18 @@ function conceptionRiskBaseline(c) {
         : /安全期/.test(contraception) ? 0.65 : 1;
     return clamp(Math.round(phaseBase * constitutionFactor * contraceptionFactor), 0, 95);
 }
+// 男性自动排除：周期/孕程/子宫类字段只对女性生效
+function isFemaleOnlyPath(path) {
+    return /^(pregnancy|physio)\./.test(path)
+        || /^nsfw\.(desire|pleasure|sensitivity|wetness|climax|willingness|experience|clothing|semenBody|semenUterus|semenLast|cavity|depth|cervix|openIndex|trait|stage|imgShow|position|virgin|vaginaBase|vaginaEffective|develop)(\.|$)/.test(path);
+}
+function maleExcluded(c, path) { return !!c && c.type !== 'female' && isFemaleOnlyPath(path); }
+// 推给主模型判断的受孕概率：男性恒为 0；女性存档为 0 时用周期/体质/避孕基线兜底，避免排卵期还推 0%
+function effectiveRisk(c) {
+    if (!c || c.type !== 'female' || isPregnant(c) || c.pregnancy.status === '产后') return 0;
+    const stored = clamp(num(c.physio.risk), 0, 100);
+    return stored > 0 ? stored : conceptionRiskBaseline(c);
+}
 function worldSummary() {
     const w = getState().world || {};
     const parts = [w.time && `时间:${cleanText(w.time)}`, w.place && `地点:${cleanText(w.place)}`, w.stage && `剧情阶段:${cleanText(w.stage)}`].filter(Boolean);
@@ -700,7 +712,7 @@ function summarize(c) {
     const bonds = Object.entries(c.bonds || {}).filter(([, b]) => b && (b.label || num(b.affection) || b.note));
     if (bonds.length) parts.push('角色关系:' + bonds.map(([name, b]) => `与${cleanText(name)}:${cleanText(b.label || '关系')}/好感${num(b.affection)}${b.note ? `(${cleanText(b.note)})` : ''}`).join('、'));
     if (c.type === 'female') {
-        parts.push(`周期:${p.cyclePhase}第${p.cycleDay}天(${fertileHint(c)}) 【受孕概率${p.risk}%】 体质:${p.constitution} 避孕:${p.contraception || '无'}`);
+        parts.push(`周期:${p.cyclePhase}第${p.cycleDay}天(${fertileHint(c)}) 【受孕概率${effectiveRisk(c)}%】 体质:${p.constitution} 避孕:${p.contraception || '无'}`);
         if (g.status !== '未孕') parts.push(`孕程:${g.status} ${pregnancyStage(c)} 孕${g.weeks}周 胎儿${g.fetuses} 知情:${g.awareness}${estimatedDue(c) ? ` ${g.due ? '预产期' : '估算预产期'}${estimatedDue(c)}` : ''}`);
         else parts.push(`孕程:未孕 累计生育${g.births}`);
         if (settings.nsfw) {
@@ -735,7 +747,7 @@ function buildInjection() {
         '固定状态图默认自动出现：接触/插入时显深度与小穴图，事后或今日有记录时显小穴图，含精量大于0才显含精图，确认怀孕且孕周大于0才显怀孕图；回到日常不要用显图字段强行留图。显图深度/显图开发/显图含精/显图怀孕只在确有必要时写显示或隐藏，场景结束后写回自动。',
         '插件的时间推进会统一处理周期、孕周、含精衰减、欲望湿润回落、痕迹余韵清理和场景收束；剧情明确跨时段时如实更新世界时间，不要重复手动扣减同一批数值。时间会让东西消失：精子数小时失活、体内含精逐渐流出排空，痕迹和余韵消退，欲望湿润回落。剧情时间明显推进（隔夜/隔天）时，更新块要把含精量、痕迹、余韵相应调低或清零，不要让旧精液一直挂着。',
         '怀孕后宫颈黏液栓堵住宫口，精液射不进子宫：怀孕角色内射只增加体内含精量，子宫含精量保持不变，插入阶段不得写宫内射精。',
-        '受孕判断由你负责：每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
+        '受孕判断由你负责：【受孕概率】只标注在女性角色状态里并推给你判断，男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写受孕风险、怀孕状态、周期或子宫含精量。每位女性角色的【受孕概率】已标注在状态里。发生内射/无避孕时，结合受孕概率、周期阶段、避孕措施判断本楼是否受孕及概率变化，并在更新块里写回新的受孕风险；概率高不等于必孕，须有征兆或检测剧情才把怀孕状态改为疑似/确认怀孕，孕周从受孕时起算。',
         ...lines,
         '每楼正文结束后，另起一段输出隐藏更新块（只写本楼发生变化的字段，没有变化可省略整个块）：',
         '<监测更新>',
@@ -752,7 +764,7 @@ function buildInjection() {
         '子宫含精量ml = 45',
         '计数.内射+ = 1',
         '</监测更新>',
-        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下，剧情时间地点变化时更新）。角色间关系写在 [关系.甲->乙] 下，字段为关系/好感/备注。人物可用字段：关系阶段/心情/好感/信任/亲密/占有欲/顺从/堕落/心声/当前事件；周期阶段/周期天数/受孕风险/体质/避孕措施/子宫状态/卵巢状态/余韵/痕迹；怀孕状态/孕周/怀孕天数/胎儿数量/预产期/知情度/孕吐/胎动/腹围cm/泌乳/产检；欲望/愉悦/敏感度/湿润度/高潮状态（无/临近/高潮/绝顶/余韵）/主观意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/插入阶段/宫位/基础穴长cm/实时有效穴长cm/宫腔容积ml/宫口状态/开宫指数/显图深度/显图开发/显图含精/显图怀孕；计数.交配/内射/高潮/口交/肛交/吞精/多人（用 字段+ = n 表示累加）。',
+        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下，剧情时间地点变化时更新）。角色间关系写在 [关系.甲->乙] 下，字段为关系/好感/备注。人物可用字段：关系阶段/心情/好感/信任/亲密/占有欲/顺从/堕落/心声/当前事件；以下周期/孕程/子宫类字段仅女性角色：周期阶段/周期天数/受孕风险/体质/避孕措施/子宫状态/卵巢状态/余韵/痕迹；怀孕状态/孕周/怀孕天数/胎儿数量/预产期/知情度/孕吐/胎动/腹围cm/泌乳/产检；欲望/愉悦/敏感度/湿润度/高潮状态（无/临近/高潮/绝顶/余韵）/主观意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/插入阶段/宫位/基础穴长cm/实时有效穴长cm/宫腔容积ml/宫口状态/开宫指数/显图深度/显图开发/显图含精/显图怀孕；计数.交配/内射/高潮/口交/肛交/吞精/多人（用 字段+ = n 表示累加）。',
         '</人物生理与孕程监测>',
     ].join('\n');
 }
@@ -876,6 +888,7 @@ function applyUpdateBlock(blockText) {
         const path = cleanKey === '阶段' ? resolveStageAlias(raw)
             : (ALIASES[cleanKey] || ALIASES[cleanKey.replace(/^.*[.]/, '')] || cleanKey);
         if (!/^(relation|physio|pregnancy|nsfw|male|parts)\.[\w\u4e00-\u9fff.]+$/.test(path)) return false;
+        if (maleExcluded(c, path)) return false;
         const old = getPath(c, path);
         let value = coerce(path, raw);
         if (deltaSign && typeof value === 'number') value = coerce(path, num(old) + deltaSign * value);
@@ -1150,8 +1163,9 @@ function advanceTime(days = 1) {
 function advanceDay() { return advanceTime(1); }
 
 function pregnancyRoll(c) {
+    if (!c || c.type !== 'female') return;
     if (c.pregnancy.status !== '未孕') { globalThis.toastr?.info?.(`${c.name} 已是${c.pregnancy.status}，不重复判定`, '孕程监测'); return; }
-    const risk = clamp(c.physio.risk, 0, 100);
+    const risk = effectiveRisk(c);
     const roll = Math.floor(Math.random() * 100) + 1;
     if (roll <= risk) {
         c.pregnancy.status = '疑似怀孕';
@@ -3853,6 +3867,11 @@ function sanitizeState() {
             if (!c.nsfw.imgShow || typeof c.nsfw.imgShow !== 'object') c.nsfw.imgShow = {};
             ['depth', 'develop', 'semen', 'preg'].forEach(k => { c.nsfw.imgShow[k] = normalizeImgFlag(c.nsfw.imgShow[k]); });
         }
+        if (c.type !== 'female') {
+            c.physio.risk = 0;
+            c.pregnancy.status = '未孕'; c.pregnancy.weeks = 0; c.pregnancy.days = 0; c.pregnancy.belly = 0;
+            if (c.nsfw) { c.nsfw.stage = '未进入'; c.nsfw.depth = 0; c.nsfw.semenBody = 0; c.nsfw.semenUterus = 0; }
+        }
         c.relation.affection = clamp(num(c.relation.affection), -100, 100);
     });
 }
@@ -3929,11 +3948,11 @@ function statusBarHTML() { sanitizeState();
         <button type="button" class="pl-btn" data-pl="open-panel" data-name="edit">打开监测面板</button></div>`;
     }
     if (barTab !== '总览' && !s.characters[barTab]) barTab = '总览';
-    const pregnant = names.filter(n => ['疑似怀孕', '已确认怀孕', '孕中'].includes(s.characters[n].pregnancy.status)).length;
+    const pregnant = names.filter(n => s.characters[n].type === 'female' && ['疑似怀孕', '已确认怀孕', '孕中'].includes(s.characters[n].pregnancy.status)).length;
     const totalCounts = k => names.reduce((a, n) => a + num(s.characters[n].nsfw?.counts?.[k]), 0);
     const tabs = ['总览', ...names].map(n => {
         const c = s.characters[n];
-        const dot = c && ['疑似怀孕', '已确认怀孕', '孕中'].includes(c.pregnancy.status) ? '<i class="pl-dot"></i>' : '';
+        const dot = c && c.type === 'female' && ['疑似怀孕', '已确认怀孕', '孕中'].includes(c.pregnancy.status) ? '<i class="pl-dot"></i>' : '';
         const ava = n === '总览' ? '总' : esc(n.slice(0, 1));
         const thue = c ? avatarHue(c) : 338;
         return `<button type="button" class="pl-tab ${n === '总览' ? 'is-overview ' : ''}${barTab === n ? 'on' : ''}" style="--pl-tab-hue:${thue}" data-pl="tab" data-name="${esc(n)}"><span class="pl-ava">${ava}</span><span class="pl-tab-name">${esc(n)}</span>${dot}</button>`;
@@ -3983,7 +4002,7 @@ function statusBarHTML() { sanitizeState();
         const bentoRight = `<div class="pl-bento-col">
             <div class="pl-bento-tile">
                 <div class="pl-meters" style="margin-top:0;grid-template-columns:minmax(0,1fr);gap:9px">
-                    ${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', f.physio.risk)) : meter('愉悦', f.male.pleasure)}
+                    ${f.type === 'female' ? (fpreg ? meter('孕周进度', f.pregnancy.weeks, 40) : meter('受孕风险', effectiveRisk(f))) : meter('愉悦', f.male.pleasure)}
                     ${settings.nsfw && f.type === 'female' ? meter('子宫含精ml', f.nsfw.semenUterus, 200) : meter('信任', f.relation.trust)}
                 </div>
                 ${fpreg ? pregAxis(f) : ''}${trendSVG(sorted[0])}${trendReplay(sorted[0])}
@@ -4058,7 +4077,7 @@ function statusBarHTML() { sanitizeState();
                 </div>
                 <div class="pl-bento-tile is-stagger">
                     <div class="pl-meters" style="margin-top:0;grid-template-columns:minmax(0,1fr);gap:9px">
-                        ${c.type === 'female' ? (isPreg ? meter('好感', r.affection) : meter('受孕风险', p.risk)) : meter('信任', r.trust)}
+                        ${c.type === 'female' ? (isPreg ? meter('好感', r.affection) : meter('受孕风险', effectiveRisk(c))) : meter('信任', r.trust)}
                         ${settings.nsfw && c.type === 'female' ? meter('子宫含精ml', n.semenUterus, 200) : meter('亲密', r.intimacy)}
                     </div>
                 </div>
@@ -4309,7 +4328,7 @@ function editorHTML() {
         html += `<div class="pl-row">
             <label class="pl-check"><input type="checkbox" data-pl-present="${esc(c.name)}" ${c.present ? 'checked' : ''}> 在场</label>
             <select data-pl-type="${esc(c.name)}"><option value="female" ${c.type === 'female' ? 'selected' : ''}>女方</option><option value="male" ${c.type === 'male' ? 'selected' : ''}>男方</option></select>
-            ${c.type === 'female' ? `<button type="button" class="pl-btn" data-pl="roll">怀孕判定（风险${c.physio.risk}%）</button>` : ''}
+            ${c.type === 'female' ? `<button type="button" class="pl-btn" data-pl="roll">怀孕判定（风险${effectiveRisk(c)}%）</button>` : ''}
             <button type="button" class="pl-btn pl-btn-ghost" data-pl="toggle-hidden">${(settings.hiddenChars || []).includes(c.name) ? '在总览显示' : '在总览隐藏'}</button>
             <button type="button" class="pl-btn pl-danger" data-pl="del-char">删除此角色</button>
         </div>
@@ -4755,6 +4774,7 @@ document.addEventListener('input', (e) => {
     if (el.dataset?.plField && el.dataset?.plChar) {
         const c = s.characters[el.dataset.plChar]; if (!c) return;
         const path = el.dataset.plField;
+        if (maleExcluded(c, path)) return;
         const value = el.type === 'number' || el.type === 'range' ? num(el.value) : (path === 'nsfw.climax' ? normalizeClimax(el.value) : el.value);
         setPath(c, path, value);
         if (el.type === 'range') { const b = el.closest('.pl-f')?.querySelector('b'); if (b) b.textContent = el.value; }
@@ -5040,7 +5060,7 @@ async function backfillState() {
                 `这是全部历史的第 ${i + 1}/${chunks.length} 段。结合当前状态与本段剧情，推断截至本段结束时每个角色的累计状态。`,
                 '只输出一个 <监测更新> 块，不要解释。格式：\n<监测更新>\n[监测人物.姓名]\n好感 = 90\n</监测更新>',
                 '要补全：世界时间/当前地点/剧情阶段（写在 [世界] 下）；角色间关系（写在 [关系.甲->乙] 下，字段关系/好感/备注）；关系阶段/好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/受孕风险/避孕/怀孕状态/孕周/欲望/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/插入阶段/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人/私处开发/胸部开发/嘴部开发/后庭开发/子宫开发。',
-                '计数和开发写累计总量（直接赋值，不要用 +）。好感等按剧情亲密程度给合理值。怀孕须有征兆或检测依据，不因内射自动判定。只写成年角色。没有依据的字段不要编。',
+                '计数和开发写累计总量（直接赋值，不要用 +）。好感等按剧情亲密程度给合理值。怀孕须有征兆或检测依据，不因内射自动判定。男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些。只写成年角色。没有依据的字段不要编。',
                 '当前状态：\n' + summarizeState(),
             ].join('\n\n');
             const chunkApplied = await apiRequestJSON(
@@ -5090,7 +5110,7 @@ async function runApiVariableUpdate(instruction = '', floorCount = 0) {
         '只输出一个 <监测更新> 块，不要任何解释。没有变化就输出空块 <监测更新></监测更新>。',
         '格式示例：\n<监测更新>\n[监测人物.伊丽丝]\n好感 = 90\n受孕风险 = 30\n子宫含精量ml = 90\n计数.内射+ = 1\n</监测更新>',
         '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下）。角色间关系写在 [关系.甲->乙] 下，字段关系/好感/备注。可用字段：好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/可孕窗口/受孕风险/避孕/子宫状态/怀孕状态/孕周/欲望/愉悦/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/宫口/开宫指数/插入阶段/宫位/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人。',
-        '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；内射不等于怀孕，受孕风险按周期与避孕评估，不能直接判定怀孕；只更新成年角色；没有依据的字段不要编。',
+        '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；内射不等于怀孕，受孕风险按周期与避孕评估，不能直接判定怀孕；男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些；只更新成年角色；没有依据的字段不要编。',
         '图片显隐默认自动，不要为了日常状态强行写显示：接触/插入时插件自动显深度与小穴图，事后或今日有记录时显小穴图，含精量大于0才显含精图，确认怀孕且孕周大于0才显怀孕图。只有剧情明确需要且自动判断不合时，才用 显图深度/显图开发/显图含精/显图怀孕 = 显示/隐藏；场景结束后写回自动。',
         '当前状态：\n' + summarizeState(),
         '历史楼层要点（改档记录）：\n' + ((getState().log || []).slice(0, 30).map(l => typeof l === 'string' ? l : (l && l.text ? `${l.t ? '[' + String(l.t).slice(0, 16).replace('T', ' ') + '] ' : ''}${l.text}` : '')).filter(Boolean).join('\n') || '（暂无记录）'),
@@ -5149,7 +5169,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '6.0.1',
+    version: '6.0.2',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
@@ -5181,7 +5201,7 @@ const PhysioLoomAPI = {
     setVariable: (name, key, value) => {
         const c = apiEnsureCharacter(name);
         const path = key === '阶段' ? resolveStageAlias(value) : resolvePath(key);
-        if (!c || !path) return false;
+        if (!c || !path || maleExcluded(c, path)) return false;
         if (!setPath(c, path, coerce(path, value))) return false;
         logEvent(`API 改变量：${name}.${key} = ${value}`);
         saveState(); renderPanel(); notifyChange('api', { name, path, value });
@@ -5190,7 +5210,7 @@ const PhysioLoomAPI = {
     addVariable: (name, key, delta = 1) => {
         const c = apiEnsureCharacter(name);
         const path = resolvePath(key);
-        if (!c || !path) return false;
+        if (!c || !path || maleExcluded(c, path)) return false;
         const next = coerce(path, num(getPath(c, path)) + num(delta));
         if (!setPath(c, path, next)) return false;
         if (path.startsWith('nsfw.counts.')) {
