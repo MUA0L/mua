@@ -1,4 +1,4 @@
-// 人物生理与孕程监测 v6.0.4 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
+// 人物生理与孕程监测 v6.0.5 — SillyTavern 第三方扩展（黑曜粉玻拼贴流 + 子宫图 v9 六层物理联动）
 // 功能参考：人物关系/生理/孕程监测 + NSFW 身体字段与隐藏更新块两类玩法。
 // 数据按聊天保存在 chat_metadata.physio_loom，不依赖酒馆助手 / MVU / GVU。
 import { extension_settings, getContext } from '../../../extensions.js';
@@ -843,7 +843,7 @@ function formatApplyChanges(changes = lastApplyChanges, limit = 6) {
     return shown.join('；');
 }
 
-function applyUpdateBlock(blockText) {
+function applyUpdateBlock(blockText, source = 'main') {
     const s = getState();
     let current = null;
     let currentWorld = false;
@@ -923,6 +923,12 @@ function applyUpdateBlock(blockText) {
         if (!/^(relation|physio|pregnancy|nsfw|male|parts)\.[\w\u4e00-\u9fff.]+$/.test(path)) return false;
         if (maleExcluded(c, path)) return false;
         const old = getPath(c, path);
+        // 怀孕由聊天主模型决定：副 API 补全/刷新不得把未孕改成怀孕，也不得凭空写孕程
+        if (source === 'sub' && c.type === 'female' && !before.get(c)?.pregnant) {
+            const v = coerce(path, raw);
+            if (path.startsWith('pregnancy.') && !(path === 'pregnancy.status' && v === '未孕') && v !== 0 && v !== '' && v !== '未孕') return false;
+            if (path === 'nsfw.imgShow.preg' && /显示|true|1|yes/i.test(String(raw))) return false;
+        }
         let value = coerce(path, raw);
         if (deltaSign && typeof value === 'number') value = coerce(path, num(old) + deltaSign * value);
         const prior = before.get(c);
@@ -1197,19 +1203,9 @@ function advanceDay() { return advanceTime(1); }
 
 function pregnancyRoll(c) {
     if (!c || c.type !== 'female') return;
-    if (c.pregnancy.status !== '未孕') { globalThis.toastr?.info?.(`${c.name} 已是${c.pregnancy.status}，不重复判定`, '孕程监测'); return; }
+    // 怀孕由聊天主模型决定，插件不掷骰判定；概率已注入主模型
     const risk = effectiveRisk(c);
-    const roll = Math.floor(Math.random() * 100) + 1;
-    if (roll <= risk) {
-        c.pregnancy.status = '疑似怀孕';
-        c.pregnancy.awareness = '隐约起疑';
-        logEvent(`${c.name} 怀孕判定：掷骰${roll} ≤ 风险${risk}% → 疑似怀孕（待检测确认）`);
-        toastr?.warning?.(`${c.name}：掷骰 ${roll} ≤ ${risk}%，疑似怀孕，待检测确认`, '孕程监测');
-    } else {
-        logEvent(`${c.name} 怀孕判定：掷骰${roll} > 风险${risk}% → 未孕`);
-        toastr?.info?.(`${c.name}：掷骰 ${roll} > ${risk}%，未孕`, '孕程监测');
-    }
-    saveState(); renderPanel();
+    globalThis.toastr?.info?.(`${c.name} 当前受孕概率 ${risk}%，已推给聊天主模型判断，插件不判定怀孕`, '孕程监测');
 }
 
 // ---------- 状态栏（沿用之前美化精简版：深梅渐变 / 玫瑰光晕 / 头像字牌 / 进度条） ----------
@@ -4372,7 +4368,7 @@ function editorHTML() {
         html += `<div class="pl-row">
             <label class="pl-check"><input type="checkbox" data-pl-present="${esc(c.name)}" ${c.present ? 'checked' : ''}> 在场</label>
             <span class="pl-empty">女方</span>
-            ${c.type === 'female' ? `<button type="button" class="pl-btn" data-pl="roll">怀孕判定（风险${effectiveRisk(c)}%）</button>` : ''}
+            ${c.type === 'female' ? `<button type="button" class="pl-btn" data-pl="roll">怀孕由主模型判定（概率${effectiveRisk(c)}%）</button>` : ''}
             <button type="button" class="pl-btn pl-btn-ghost" data-pl="toggle-hidden">${(settings.hiddenChars || []).includes(c.name) ? '在总览显示' : '在总览隐藏'}</button>
             <button type="button" class="pl-btn pl-danger" data-pl="del-char">删除此角色</button>
         </div>
@@ -5089,8 +5085,8 @@ async function backfillState() {
                 '你是变量监测员。用户已经玩了很多楼，现在要根据历史楼层把角色当前状态补全。',
                 `这是全部历史的第 ${i + 1}/${chunks.length} 段。结合当前状态与本段剧情，推断截至本段结束时每个角色的累计状态。`,
                 '只输出一个 <监测更新> 块，不要解释。男性与 user 本人不加入面板，不要为他们建档或写字段。格式：\n<监测更新>\n[监测人物.姓名]\n好感 = 90\n</监测更新>',
-                '要补全：世界时间/当前地点/剧情阶段（写在 [世界] 下）；角色间关系（写在 [关系.甲->乙] 下，字段关系/好感/备注）；关系阶段/好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/受孕风险/避孕/怀孕状态/孕周/欲望/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/插入阶段/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人/私处开发/胸部开发/嘴部开发/后庭开发/子宫开发。',
-                '计数和开发写累计总量（直接赋值，不要用 +）。好感等按剧情亲密程度给合理值。怀孕须有征兆或检测依据，不因内射自动判定。男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些。只写成年角色。没有依据的字段不要编。',
+                '要补全：世界时间/当前地点/剧情阶段（写在 [世界] 下）；角色间关系（写在 [关系.甲->乙] 下，字段关系/好感/备注）；关系阶段/好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/受孕风险/避孕/欲望/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/插入阶段/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人/私处开发/胸部开发/嘴部开发/后庭开发/子宫开发。',
+                '计数和开发写累计总量（直接赋值，不要用 +）。好感等按剧情亲密程度给合理值。怀孕由聊天主模型决定：不要写怀孕状态、孕周、胎儿数量等任何孕程字段，正文没有写怀孕就保持未孕；你只能写受孕风险这个概率。男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些。只写成年角色。没有依据的字段不要编。',
                 '当前状态：\n' + summarizeState(),
             ].join('\n\n');
             const chunkApplied = await apiRequestJSON(
@@ -5101,7 +5097,7 @@ async function backfillState() {
                     body: JSON.stringify({ model: cfg.model, temperature: 0.2,
                         messages: [{ role: 'system', content: system }, { role: 'user', content: chunks[i] }] }),
                 },
-                data => applyUpdateBlock(data?.choices?.[0]?.message?.content || ''),
+                data => applyUpdateBlock(data?.choices?.[0]?.message?.content || '', 'sub'),
                 startedAt,
             );
             if (!sameScope()) throw new Error('聊天已切换，补全已中止且未串档');
@@ -5139,8 +5135,8 @@ async function runApiVariableUpdate(instruction = '', floorCount = 0) {
         '你是变量监测员，只负责根据剧情更新人物状态变量，不续写剧情。',
         '只输出一个 <监测更新> 块，不要任何解释。男性与 user 本人不加入面板，不要为他们建档或写字段。没有变化就输出空块 <监测更新></监测更新>。',
         '格式示例：\n<监测更新>\n[监测人物.伊丽丝]\n好感 = 90\n受孕风险 = 30\n子宫含精量ml = 90\n计数.内射+ = 1\n</监测更新>',
-        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下）。角色间关系写在 [关系.甲->乙] 下，字段关系/好感/备注。可用字段：好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/可孕窗口/受孕风险/避孕/子宫状态/怀孕状态/孕周/欲望/愉悦/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/宫口/开宫指数/插入阶段/宫位/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人。',
-        '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；内射不等于怀孕，受孕风险按周期与避孕评估，不能直接判定怀孕；男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些；只更新成年角色；没有依据的字段不要编。',
+        '世界字段：世界时间/当前地点/剧情阶段（写在 [世界] 下）。角色间关系写在 [关系.甲->乙] 下，字段关系/好感/备注。可用字段：好感/信任/亲密/占有欲/顺从/堕落/心情/心声/当前事件/周期阶段/周期天数/可孕窗口/受孕风险/避孕/子宫状态/欲望/愉悦/敏感/湿润/高潮状态（无/临近/高潮/绝顶/余韵）/意愿/体内含精量ml/子宫含精量ml/最近内射量ml/插入深度cm/宫口/开宫指数/插入阶段/宫位/计数.交配/计数.内射/计数.高潮/计数.口交/计数.肛交/计数.吞精/计数.多人。',
+        '规则：数值变化要克制（单次好感等 ±3~5）；计数用 字段+ = n 累加；怀孕由聊天主模型决定：不要写怀孕状态、孕周、胎儿数量等任何孕程字段，正文没有写怀孕就保持未孕，你只能写受孕风险这个概率；男性角色自动排除受孕/怀孕/周期/子宫类字段，不要给男性写这些；只更新成年角色；没有依据的字段不要编。',
         '图片显隐默认自动，不要为了日常状态强行写显示：接触/插入时插件自动显深度与小穴图，事后或今日有记录时显小穴图，含精量大于0才显含精图，确认怀孕且孕周大于0才显怀孕图。只有剧情明确需要且自动判断不合时，才用 显图深度/显图开发/显图含精/显图怀孕 = 显示/隐藏；场景结束后写回自动。',
         '当前状态：\n' + summarizeState(),
         '历史楼层要点（改档记录）：\n' + ((getState().log || []).slice(0, 30).map(l => typeof l === 'string' ? l : (l && l.text ? `${l.t ? '[' + String(l.t).slice(0, 16).replace('T', ' ') + '] ' : ''}${l.text}` : '')).filter(Boolean).join('\n') || '（暂无记录）'),
@@ -5160,7 +5156,7 @@ async function runApiVariableUpdate(instruction = '', floorCount = 0) {
     }, data => {
         const content = data?.choices?.[0]?.message?.content || '';
         if (!content) throw new Error('副 API 没有返回内容');
-        const applied = applyUpdateBlock(content);
+        const applied = applyUpdateBlock(content, 'sub');
         if (applied > 0) {
             logEvent(`副 API 改变量 ${applied} 项（${cfg.model}）：${formatApplyChanges()}`);
             saveState(); renderPanel();
@@ -5200,7 +5196,7 @@ function apiEnsureCharacter(name, type = 'female') {
     return c;
 }
 const PhysioLoomAPI = {
-    version: '6.0.4',
+    version: '6.0.5',
     listCharacters: () => [...getState().order],
     getState: () => JSON.parse(JSON.stringify(getState())),
     getCharacter: (name) => {
