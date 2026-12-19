@@ -1,0 +1,13 @@
+{
+  "display_name": "全新状态栏",
+  "loading_order": 90,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "小D",
+  "version": "63.0.0",
+  "homePage": "",
+  "auto_update": false,
+  "minimum_client_version": "1.13.0"
+}
