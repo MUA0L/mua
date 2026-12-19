@@ -1,11 +1,13 @@
 {
-  "display_name": "全新状态栏",
-  "loading_order": 10,
+  "display_name": "三合一状态栏",
+  "loading_order": 90,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
-  "author": "MUA",
-  "version": "82.0.0",
-  "homePage": "https://github.com/MUA0L/mua"
+  "author": "小D",
+  "version": "83.0.0",
+  "homePage": "",
+  "auto_update": false,
+  "minimum_client_version": "1.13.0"
 }
