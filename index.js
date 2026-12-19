@@ -1,4 +1,4 @@
-// 三合一状态栏 v84.0.0 — 悬浮球 + iframe（状态栏 HTML 经 gzip+base64 内嵌）
+// 三合一状态栏 v85.0.0 — 悬浮球 + iframe（状态栏 HTML 经 gzip+base64 内嵌）
 // 修复：上一版 index.js 缺一个闭合 } 导致扩展加载失败；本版多行书写并已做语法校验。
 (function () {
   "use strict";
