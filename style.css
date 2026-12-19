@@ -1,2 +1,2 @@
-#tri-fusion-panel{position:fixed;right:12px;bottom:150px;width:min(94vw,430px);height:min(72vh,640px);z-index:2147483646;background:#111;border-radius:16px;overflow:hidden;display:none;box-shadow:0 8px 32px rgba(0,0,0,.5)}
-#tri-fusion-dock{position:fixed;right:12px;bottom:90px;z-index:2147483647!important;display:block!important;visibility:visible!important;opacity:1!important;width:52px;height:52px;border-radius:50%;background:#222;color:#fff;border:1px solid #555;touch-action:none}
+#tri-fusion-panel{position:fixed;right:12px;bottom:150px;width:min(94vw,430px);height:min(72vh,640px);z-index:2147483646;background:#111;border-radius:16px;overflow:hidden;display:none}
+#tri-fusion-dock{position:fixed;right:12px;bottom:90px;z-index:2147483647!important;width:52px;height:52px;border-radius:50%;background:#222;color:#fff;border:1px solid #555;touch-action:none}
