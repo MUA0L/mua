@@ -2,8 +2,8 @@
 // 修复：上一版 index.js 缺一个闭合 } 导致扩展加载失败；本版多行书写并已做语法校验。
 (function () {
   "use strict";
-  var B64 = [
-"H4sIAMOEJ2sC/+y9aXsbx5Uo/F2/okONL4m4AWMnCFrylWQ50YwXvZY8mVzHo9sEGmSPsAUNUGJovo8d7/EiJ17i2NmcOLGTTLzFsR0vyvPM/Se5Akl9yvsT",
+var B64 = [
+"H4sIANKEJ2sC/+y9aXsbx5Uo/F2/okONL4m4AWMnCFrylWQ50YwXvZY8mVzHo9sEGmSPsAUNUGJovo8d7/EiJ17i2NmcOLGTTLzFsR0vyvPM/Se5Akl9yvsT",
 "3nNq6Vp7AUjZzn3uZGSiq6trOVV16uzn1q/dfs+p898+e9rZGPe6x4/cin+crtdfP7bwvY38qbsXnLY39vLjDb/nH1sYrIVBO/D6rLQdhMOut5XvDdrwstMd",
 "eGP2hvzOD4Z+/9hCaQHb9b02/On5Y89pbXij0B8fW7jv/B35xgIv7nvYxWbgXxoORtBQa9Af+32odilojzeOtf3NoOXnyYPrBP1gHHjdfNjyuv6xUqHoOvzL",
 "fCcYH2sNNv0RNj0Oxl3/+PSNV/ff/NH+U+/v//zZ6fNP7v3gw92HHr7+s1/t/uyvzn995Fy7+ub+5285/+vHzvXXPtq/enX/3Ueu/+JP+Dy98szuL69M3/nL",
@@ -3273,7 +3273,37 @@
 "Em6aNlwhW7VyfoGC/ua1quMIbpfqZ7RtlPZlUexhH+edTBeT8DrrtFlW5Uppl5/WkviTQA6BI7H76vtKrw+b1HjOMev0WG8DoRLXnRCvO56XY6goHhsZTrPF",
 "Gsp3Wn/zN/aLrXQKmmThqB7Hz4voaUO043mOJ5ehw5dGvtNkbgpXeZb3G2Up58LRFPZ9kq3pN0BsDP/d9wUJ1AAZm6T4kjogt3IsFIIWFb8YALGXIHjkkWIL",
 "BZ/+NFrnW/orrUbBPQX8D+D2Gp5fuDkX1cD9Gnkc07j9JOtMteqg+Oj1s7OHf5EErs79f45jGNQdZQoA"
-];
+].join("");
+  var cachedHtml = null;
+  var loading = null;
+
+  function loadHtml() {
+    if (cachedHtml) return Promise.resolve(cachedHtml);
+    if (loading) return loading;
+    loading = (async function () {
+      var bin = atob(B64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var stream = new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"));
+      cachedHtml = await new Response(stream).text();
+      return cachedHtml;
+    })();
+    return loading;
+  }
+
+
+  // v88 角色卡绑定：识别当前角色卡，切换时重载内页，数据按卡隔离互不串。
+  function getCardIdentity() {
+    try {
+      var ctx = null;
+      try { ctx = window.SillyTavern && window.SillyTavern.getContext && window.SillyTavern.getContext(); } catch (e) {}
+      if (ctx) {
+        if (ctx.groupId !== undefined && ctx.groupId !== null && String(ctx.groupId) !== "") {
+          var gname = "";
+          try { var g = (ctx.groups || []).find(function (x) { return String(x.id) === String(ctx.groupId); }); gname = g ? (g.name || "") : ""; } catch (e) {}
+          return { id: "group:" + ctx.groupId, name: gname };
+        }
+        var chars = ctx.characters || window.characters || [];
         var chid = (ctx.characterId !== undefined && ctx.characterId !== null) ? ctx.characterId : window.this_chid;
         var ch = (chid !== undefined && chid !== null && chid !== "") ? chars[chid] : null;
         if (ch) return { id: "char:" + (ch.avatar || ch.name || chid), name: ch.name || "" };
